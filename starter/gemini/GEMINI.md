@@ -13,5 +13,5 @@ Thin Antigravity-specific layer (`<= 30` lines) complementing the shared SSOT at
 - Use `/plan` + `/grill-me` for non-trivial design; reset cleanly via New Conversation + `TASK.md` at phase boundaries (`/compact <focus>` only at 70–80%).
 
 ## 3. Modular On-Demand Rules (`~/.gemini/config/rules/`)
-- `rules/mcp-guidelines.md` — MCP selection matrix, CLI-first rule & plugin hygiene.
-- `rules/orchestration-guide.md` — multi-agent orchestration modes, context & worktree discipline.
+- `~/.gemini/config/rules/mcp-guidelines.md` — MCP selection matrix, CLI-first rule & plugin hygiene.
+- `~/.gemini/config/rules/orchestration-guide.md` — multi-agent orchestration modes, context & worktree discipline.

@@ -6,7 +6,7 @@ Use this guide if you prefer not to run the Agent-First protocol ([AGENT_SETUP.m
 
 | Tool | Required? | Purpose |
 |---|---|---|
-| **Node.js `>= 20.11.0`** | **Yes** | Runs `bootstrap.mjs`, `shared-mcp.mjs`, `safety-guard.mjs`, and `node --test` |
+| **Node.js `>= 22.1.0`** | **Yes** | Runs `bootstrap.mjs`, `shared-mcp.mjs`, `safety-guard.mjs`, and `node --test` |
 | **Git** | Recommended | Cloning the repo and running repository workflows |
 | **`uv` / `uvx` + Python 3.12** | Optional | Required only for the local `basic-memory` MCP server |
 | **GitHub CLI (`gh`)** | Optional | CLI-first GitHub access without extra MCP schema overhead |
@@ -41,8 +41,8 @@ If you want to inspect and copy each file by hand:
 2. Copy `starter/gemini/*` into:
    - Windows: `%USERPROFILE%\.gemini\config\`
    - macOS / Linux: `~/.gemini/config/`
-3. Create (or merge into) `~/.gemini/config/hooks.json` with a top-level `"destructive-command-guard"` key pointing `"command"` to `node <abs-path-with-forward-slashes>/.agents/scripts/safety-guard.mjs`.
-4. Run the syncer and verification suite:
+3. Create (or merge into) `~/.gemini/config/hooks.json` with a top-level `"destructive-command-guard"` key pointing `"command"` to `node "<abs-path-with-forward-slashes>/.agents/scripts/safety-guard.mjs"` (always quote the script path in case your home directory contains spaces).
+4. Run the syncer and verification suite (Bash / Zsh / PowerShell; on Windows `cmd.exe`, use `%USERPROFILE%` instead of `$HOME`):
    ```bash
    node "$HOME/.agents/shared-mcp.mjs" --apply
    node "$HOME/.agents/shared-mcp.mjs" --check
@@ -66,3 +66,10 @@ If you want to inspect and copy each file by hand:
 | Remote HTTP MCP fails to connect | Legacy `"serverUrl"` or `/sse` endpoint | Use Streamable HTTP with the canonical `"url"` field |
 | New skills/MCPs don't appear | Client loaded prefix at session start | Reload Antigravity / Codex or open a new conversation |
 | `basic-memory` fails to start | `uvx` missing or incompatible Python version | Install `uv` and ensure Python 3.12 is available (`uv python install 3.12`) |
+
+## Rollback / Uninstall
+
+- **Restore backups:** Copy the saved files back from `~/.agents/.backups/<YYYYMMDD-HHMMSS-mmm>/` (`agents/`, `gemini/`, `codex/` subdirectories match `~/.agents/`, `~/.gemini/config/`, and `~/.codex/`).
+- **Remove the Antigravity safety hook:** Delete the `"destructive-command-guard"` key from `~/.gemini/config/hooks.json`.
+- **Remove Codex managed MCP entries:** Delete the block between `# BEGIN shared Antigravity MCP` and `# END shared Antigravity MCP` (inclusive) from `~/.codex/config.toml`.
+- **Detach generated Codex rules:** Remove `~/.codex/AGENTS.md` (or remove only the content after `<!-- Generated from the shared .agents/AGENTS.md. -->` if preserving a leading hook block).

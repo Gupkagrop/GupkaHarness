@@ -20,12 +20,7 @@ function collectFiles(dir) {
 
 test('repository contains zero personal leaks, secrets, or UTF-8 BOMs', () => {
   const forbidden = [
-    new RegExp('C:/Users/' + 'denis', 'i'),
-    new RegExp('C:\\\\Users\\\\' + 'denis', 'i'),
-    new RegExp('Ден' + 'ис', 'i'),
-    new RegExp('Gupka' + 'Mentor', 'i'),
-    new RegExp('gupka-' + 'repo', 'i'),
-    new RegExp('lazy' + 'web', 'i'),
+    /(?:[A-Za-z]:[\\/]+Users[\\/]+|\/Users\/|\/home\/)[A-Za-z0-9._-]+/i,
     new RegExp('gh' + 'o_[A-Za-z0-9]{20,}'),
     new RegExp('sk' + '-[A-Za-z0-9]{20,}'),
     new RegExp('Bear' + 'er\\s+[A-Za-z0-9._-]{16,}'),

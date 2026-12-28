@@ -33,6 +33,6 @@ Treat harness/skill/memory edits as a governed offline loop (**Propose -> Verify
 
 ## 5. Continuous Research & Ecosystem Tracking
 During periodic harness audits (or after major model releases), check primary engineering sources rather than relying on stale workarounds:
-- **Primary sources:** Anthropic Engineering (`anthropic.com/engineering`), OpenAI Engineering & `AGENTS.md` (`openai.com`, `agentsmd.io`), Google Antigravity Docs (`antigravity.google`), Martin Fowler / Thoughtworks (`martinfowler.com`), and the Model Context Protocol spec & registry (`modelcontextprotocol.io`).
+- **Primary sources:** Anthropic Engineering (`anthropic.com/engineering`), OpenAI Engineering & `AGENTS.md` (`openai.com`, `agents.md`), Google Antigravity Docs (`antigravity.google`), Martin Fowler / Thoughtworks (`martinfowler.com`), and the Model Context Protocol spec & registry (`modelcontextprotocol.io`).
 - **Focus areas:** Context hygiene, lifecycle hooks, Streamable HTTP MCP transport/tool filtering, generator-vs-evaluator verification, and multi-agent safety boundaries.
 - **Pair upgrades with pruning:** Check every newly adopted practice for redundancy with existing prose rules — delete obsolete workarounds under Section 3 (*Build to Delete*) once verified with zero regressions.

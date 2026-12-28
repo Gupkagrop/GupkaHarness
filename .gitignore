@@ -6,8 +6,12 @@
 *.key
 *.p12
 *.pfx
-*credentials*
-*secret*
+credentials.json
+*.credentials
+.secrets
+secrets.json
+secrets.yaml
+secrets.yml
 
 # Node.js Dependencies & Logs
 node_modules/

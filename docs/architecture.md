@@ -23,10 +23,12 @@ Copy-pasting instructions across `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, and
 1. **Layer 1 — Shared SSOT (`~/.agents/`):**
    - `AGENTS.md`: compact global engineering contract (`<= 80` lines)
    - `mcp_config.json`: single registry for cross-project MCP servers
+   - `shared-mcp.mjs`: zero-deps atomic sync engine for Antigravity and Codex
    - `skills/`: lazy-loaded `SKILL.md` procedures (real directories, one level deep)
-   - `scripts/`: cross-platform hooks and sync engine (`shared-mcp.mjs`, `safety-guard.mjs`)
+   - `scripts/`: cross-platform hooks (`safety-guard.mjs`)
    - `templates/`: language-agnostic project harness starters
    - `memory/`: local-first Markdown knowledge graph (`INDEX.md` + strict write policy)
+   - `tests/`: integrity and safety regression tests (`ssot-integrity.test.mjs`, `safety-guard.test.mjs`)
 2. **Layer 2 — Thin Client Adapters:**
    - Google Antigravity (`~/.gemini/config/`): `rules.json` and `skills.json` point directly at `~/.agents/`, `GEMINI.md` stays `<= 30` lines, and `rules/*.md` load via `model_decision` only when relevant.
    - OpenAI Codex CLI (`~/.codex/`): `shared-mcp.mjs` updates only a delimited managed block inside `config.toml` and refreshes a marker-guarded `AGENTS.md` mirror while preserving personal headers.

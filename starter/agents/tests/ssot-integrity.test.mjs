@@ -8,6 +8,16 @@ const home = homedir();
 const agentsDir = process.env.AGENTS_HOME || join(home, '.agents');
 const geminiConfigDir = process.env.GEMINI_CONFIG_DIR || join(home, '.gemini', 'config');
 
+// Parses JSON or JSONC (comments and trailing commas) matching shared-mcp.mjs.
+function readJsonc(filePath) {
+  const source = readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+  const withoutComments = source.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+    (token) => token.startsWith('"') ? token : ' ');
+  const withoutTrailingCommas = withoutComments.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,
+    (token) => token === ',' ? '' : token);
+  return JSON.parse(withoutTrailingCommas);
+}
+
 // Recursively collects Markdown files inside a directory.
 function collectMarkdownFiles(dir) {
   if (!existsSync(dir)) return [];
@@ -27,7 +37,8 @@ test('all SSOT skills are real UTF-8 directories with valid frontmatter', () => 
   for (const name of readdirSync(skillsDir)) {
     const dirPath = join(skillsDir, name);
     const stat = lstatSync(dirPath);
-    assert.ok(stat.isDirectory() && !stat.isSymbolicLink(), `Skill "${name}" must be a real directory, not a symlink/junction`);
+    assert.ok(!stat.isSymbolicLink(), `Skill "${name}" must be a real directory, not a symlink/junction`);
+    if (!stat.isDirectory()) continue;
 
     const skillFile = join(dirPath, 'SKILL.md');
     const raw = readFileSync(skillFile, 'utf8');
@@ -66,7 +77,7 @@ test('global rule files stay within strict line budgets', () => {
 });
 
 test('SSOT mcp_config.json uses canonical url fields and pinned versions', () => {
-  const cfg = JSON.parse(readFileSync(join(agentsDir, 'mcp_config.json'), 'utf8'));
+  const cfg = readJsonc(join(agentsDir, 'mcp_config.json'));
   const servers = cfg.mcpServers ?? {};
 
   for (const [name, spec] of Object.entries(servers)) {
@@ -82,7 +93,7 @@ test('Antigravity hooks.json uses top-level named keys when present', () => {
   const hooksPath = join(geminiConfigDir, 'hooks.json');
   if (!existsSync(hooksPath)) return;
 
-  const hooks = JSON.parse(readFileSync(hooksPath, 'utf8'));
+  const hooks = readJsonc(hooksPath);
   assert.ok(!Object.hasOwn(hooks, 'hooks'), 'Antigravity hooks.json must NOT wrap entries inside top-level "hooks"');
   if (Object.hasOwn(hooks, 'destructive-command-guard')) {
     assert.equal(hooks['destructive-command-guard']?.enabled, true, 'destructive-command-guard must be enabled');

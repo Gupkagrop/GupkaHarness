@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { evaluateCommand } from '../starter/agents/scripts/safety-guard.mjs';
@@ -10,12 +13,33 @@ test('flags destructive git, SQL, and recursive delete commands with force_ask',
   const dangerous = [
     'git push --force origin main',
     'git push -f',
+    'git push -uf origin main',
+    'git push --force-with-lease --force origin main',
+    'git push origin +main',
+    'git push --force-with-lease origin +HEAD:main',
+    'git -C repo push --force origin main',
+    'git -C repo reset --hard HEAD~1',
     'git reset --hard HEAD~1',
     'git clean -fd',
+    'git -C repo clean -fdx',
     'psql -c "DROP TABLE users;"',
     'TRUNCATE TABLE sessions;',
+    'TRUNCATE sessions',
     'rm -rf ./src',
+    'rm -r -f ./src',
+    'rm --recursive --force ./src',
+    'rm -rf /tmp/x; rm -rf ./src',
+    'rm -rf ./src /tmp/x',
+    'rm -rf /tmp ~',
+    'rm -rf "/tmp/temp files/../project"',
+    'rm -Recurse -Force ./dist',
+    'ri -r ./dist',
     'Remove-Item -Recurse -Force ./dist',
+    'Remove-Item ./dist -r',
+    'Remove-Item -Recurse -Force C:/proj # tmp',
+    'Remove-Item -Path ./src,/tmp/x -Recurse',
+    'rd /s /q dist',
+    'rmdir /s /q dist',
   ];
 
   for (const cmd of dangerous) {
@@ -28,9 +52,13 @@ test('allows safe commands and scratch/tmp recursive cleanup', () => {
   const safe = [
     'git status',
     'git push --force-with-lease origin feat/test',
+    'git -C repo push --force-with-lease origin feat/test',
     'npm test',
+    'truncate -s 0 app.log',
     'rm -rf /tmp/build-cache',
+    'rm -r -f /tmp/build-cache',
     'Remove-Item -Recurse -Force ./scratch/old-run',
+    'rd /s /q ./tmp/cache',
     '',
   ];
 
@@ -39,7 +67,7 @@ test('allows safe commands and scratch/tmp recursive cleanup', () => {
   }
 });
 
-test('CLI handles valid PreToolUse payloads and fails open on malformed JSON', () => {
+test('CLI handles valid PreToolUse payloads, symlink/junction paths, and fails open on malformed JSON', (t) => {
   const blocked = spawnSync(process.execPath, [guardPath], {
     input: JSON.stringify({ toolCall: { args: { CommandLine: 'git reset --hard' } } }),
     encoding: 'utf8',
@@ -53,4 +81,18 @@ test('CLI handles valid PreToolUse payloads and fails open on malformed JSON', (
   });
   assert.equal(malformed.status, 0);
   assert.deepEqual(JSON.parse(malformed.stdout), {});
+
+  // Verify direct execution works when invoked through a symlink or NTFS junction.
+  const tempRoot = mkdtempSync(join(tmpdir(), 'gh-guard-link-'));
+  t.after(() => rmSync(tempRoot, { recursive: true, force: true }));
+  const scriptsDir = fileURLToPath(new URL('../starter/agents/scripts', import.meta.url));
+  const linkDir = join(tempRoot, 'linked scripts');
+  symlinkSync(scriptsDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+  const linkedGuard = join(linkDir, 'safety-guard.mjs');
+  const throughLink = spawnSync(process.execPath, [linkedGuard], {
+    input: JSON.stringify({ toolCall: { args: { CommandLine: 'rm -rf ./src' } } }),
+    encoding: 'utf8',
+  });
+  assert.equal(throughLink.status, 0);
+  assert.equal(JSON.parse(throughLink.stdout).decision, 'force_ask');
 });

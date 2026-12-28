@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,9 +18,9 @@ function parseArgs(argv) {
     target: 'auto',
     skipSkills: false,
     skipHooks: false,
-    agentsDir: process.env.AGENTS_HOME || join(homedir(), '.agents'),
-    geminiDir: process.env.GEMINI_CONFIG_DIR || join(homedir(), '.gemini', 'config'),
-    codexDir: process.env.CODEX_HOME || join(homedir(), '.codex'),
+    agentsDir: resolve(process.env.AGENTS_HOME || join(homedir(), '.agents')),
+    geminiDir: resolve(process.env.GEMINI_CONFIG_DIR || join(homedir(), '.gemini', 'config')),
+    codexDir: resolve(process.env.CODEX_HOME || join(homedir(), '.codex')),
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -60,12 +61,27 @@ function collectFiles(rootDir, currentDir = rootDir) {
 }
 
 function formatTimestamp(date = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+  const pad = (n, len = 2) => String(n).padStart(len, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
+}
+
+function makeBackupRoot(agentsDir) {
+  const base = join(agentsDir, '.backups', formatTimestamp());
+  return existsSync(base) ? `${base}-${randomUUID().slice(0, 8)}` : base;
 }
 
 function toForwardSlashes(p) {
   return p.replace(/\\/g, '/');
+}
+
+function resolveTargets(opts) {
+  const syncAntigravity = opts.target === 'auto' || opts.target === 'all' || opts.target === 'antigravity';
+  const syncCodex = opts.target === 'all' || opts.target === 'codex' || (opts.target === 'auto' && existsSync(join(opts.codexDir, 'config.toml')));
+  const names = [
+    ...(syncAntigravity ? ['antigravity'] : []),
+    ...(syncCodex ? ['codex'] : []),
+  ];
+  return { syncAntigravity, syncCodex, label: names.join(' + ') };
 }
 
 function buildSafetyHookEntry(agentsDir) {
@@ -78,7 +94,7 @@ function buildSafetyHookEntry(agentsDir) {
         hooks: [
           {
             type: 'command',
-            command: `node ${guardPath}`,
+            command: `node ${JSON.stringify(guardPath)}`,
             timeout: 5,
           },
         ],
@@ -88,11 +104,28 @@ function buildSafetyHookEntry(agentsDir) {
 }
 
 function backupFile(srcPath, label, backupRoot, backupState) {
-  if (!backupState.enabled) return;
+  if (!backupState.enabled || !existsSync(srcPath)) return;
+  const key = resolve(srcPath);
+  if (backupState.files.has(key)) return;
   const dest = join(backupRoot, label);
   mkdirSync(dirname(dest), { recursive: true });
   copyFileSync(srcPath, dest);
+  backupState.files.add(key);
   backupState.count++;
+}
+
+function planMcpRegistry(src, dest, opts, backupRoot, backupState, actions) {
+  const geminiMcpPath = join(opts.geminiDir, 'mcp_config.json');
+  if (!existsSync(dest) && existsSync(geminiMcpPath)) {
+    actions.push({ action: 'SEED', target: dest, note: 'preserve existing Gemini MCP' });
+    if (opts.apply) {
+      backupFile(geminiMcpPath, 'gemini/mcp_config.json', backupRoot, backupState);
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, readFileSync(geminiMcpPath));
+    }
+    return;
+  }
+  planCopy(src, dest, join('agents', 'mcp_config.json'), opts, backupRoot, backupState, actions);
 }
 
 function planCopy(src, dest, label, opts, backupRoot, backupState, actions) {
@@ -149,7 +182,12 @@ function mergeAntigravityHooks(opts, backupRoot, backupState, actions) {
     return;
   }
 
-  if (parsed && typeof parsed === 'object' && Object.hasOwn(parsed, 'hooks')) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    actions.push({ action: 'SKIP', target: hooksPath, note: 'expected a JSON object — fix manually' });
+    return;
+  }
+
+  if (Object.hasOwn(parsed, 'hooks')) {
     actions.push({ action: 'SKIP', target: hooksPath, note: 'legacy top-level "hooks" wrapper detected' });
     return;
   }
@@ -171,6 +209,60 @@ function mergeAntigravityHooks(opts, backupRoot, backupState, actions) {
   if (opts.apply) {
     backupFile(hooksPath, 'gemini/hooks.json', backupRoot, backupState);
     writeFileSync(hooksPath, next, 'utf8');
+  }
+}
+
+function runSyncPreflight(opts) {
+  const starterSyncScript = join(starterAgentsDir, 'shared-mcp.mjs');
+  const agentsMcpPath = join(opts.agentsDir, 'mcp_config.json');
+  const geminiMcpPath = join(opts.geminiDir, 'mcp_config.json');
+  let stagedDir = null;
+  try {
+    let checkAgentsDir = opts.agentsDir;
+    if (!existsSync(agentsMcpPath) && !existsSync(geminiMcpPath)) {
+      stagedDir = mkdtempSync(join(tmpdir(), 'gupka-preflight-'));
+      writeFileSync(join(stagedDir, 'mcp_config.json'), readFileSync(join(starterAgentsDir, 'mcp_config.json')));
+      writeFileSync(join(stagedDir, 'AGENTS.md'), readFileSync(join(starterAgentsDir, 'AGENTS.md')));
+      checkAgentsDir = stagedDir;
+    }
+    const res = spawnSync(process.execPath, [starterSyncScript, '--check', '--target', opts.target], {
+      env: {
+        ...process.env,
+        AGENTS_HOME: checkAgentsDir,
+        GEMINI_CONFIG_DIR: opts.geminiDir,
+        CODEX_HOME: opts.codexDir,
+      },
+      encoding: 'utf8',
+    });
+    const stdout = stagedDir && res.stdout ? res.stdout.replaceAll(stagedDir, opts.agentsDir) : (res.stdout || '');
+    return { status: res.status ?? 2, stdout, stderr: res.stderr || '' };
+  } finally {
+    if (stagedDir) rmSync(stagedDir, { recursive: true, force: true });
+  }
+}
+
+function backupSyncTargets(opts, targets, preflight, backupRoot, backupState) {
+  if (!backupState.enabled) return;
+  const candidates = [
+    ...(targets.syncAntigravity ? [
+      [join(opts.geminiDir, 'mcp_config.json'), 'gemini/mcp_config.json'],
+      [join(opts.geminiDir, 'rules.json'), 'gemini/rules.json'],
+      [join(opts.geminiDir, 'skills.json'), 'gemini/skills.json'],
+    ] : []),
+    ...(targets.syncCodex ? [
+      [join(opts.codexDir, 'config.toml'), 'codex/config.toml'],
+      [join(opts.codexDir, 'AGENTS.md'), 'codex/AGENTS.md'],
+    ] : []),
+  ];
+  const plannedPaths = new Set();
+  for (const line of preflight.stdout.split(/\r?\n/)) {
+    const m = line.match(/^SSOT -> (.+?): /);
+    if (m) plannedPaths.add(resolve(m[1]));
+  }
+  for (const [srcPath, label] of candidates) {
+    if (plannedPaths.has(resolve(srcPath))) {
+      backupFile(srcPath, label, backupRoot, backupState);
+    }
   }
 }
 
@@ -204,9 +296,9 @@ function runSyncEngine(opts) {
   }
 }
 
-function printSummary(opts, actions, backupRoot, backupState) {
-  const counts = { CREATE: 0, MERGE: 0, UPDATE: 0, 'BACKUP+UPDATE': 0, SKIP: 0, UNCHANGED: 0 };
-  console.log(`\nGupkaHarness bootstrap (${opts.apply ? 'APPLY' : 'DRY-RUN'}, target=${opts.target}):`);
+function printSummary(opts, targets, actions, backupRoot, backupState, preflight) {
+  const counts = { CREATE: 0, SEED: 0, MERGE: 0, UPDATE: 0, 'BACKUP+UPDATE': 0, SKIP: 0, UNCHANGED: 0 };
+  console.log(`\nGupkaHarness bootstrap (${opts.apply ? 'APPLY' : 'DRY-RUN'}, target=${targets.label}):`);
   for (const item of actions) {
     counts[item.action] = (counts[item.action] ?? 0) + 1;
     if (item.action === 'UNCHANGED') continue;
@@ -214,33 +306,55 @@ function printSummary(opts, actions, backupRoot, backupState) {
     console.log(`  [${item.action}] ${item.target}${suffix}`);
   }
   console.log(
-    `\nSummary: CREATE=${counts.CREATE}, MERGE=${counts.MERGE}, UPDATE=${counts.UPDATE + counts['BACKUP+UPDATE']}, SKIP=${counts.SKIP}, UNCHANGED=${counts.UNCHANGED}`
+    `\nSummary: CREATE=${counts.CREATE}, SEED=${counts.SEED}, MERGE=${counts.MERGE}, UPDATE=${counts.UPDATE + counts['BACKUP+UPDATE']}, SKIP=${counts.SKIP}, UNCHANGED=${counts.UNCHANGED}`
   );
   if (opts.apply && backupState.count > 0) {
     console.log(`Backups saved (${backupState.count} file(s)): ${backupRoot}`);
   }
   if (!opts.apply) {
-    console.log('Dry-run only — no files were written. Re-run with --apply --backup to install.');
+    console.log('\nSync preview (shared-mcp.mjs --check):');
+    if (preflight.stdout) process.stdout.write(preflight.stdout);
+    if (preflight.status === 2) {
+      if (preflight.stderr) process.stderr.write(preflight.stderr);
+    } else {
+      console.log('Dry-run only — no files were written. Re-run with --apply --backup to install.');
+    }
   }
 }
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const backupRoot = join(opts.agentsDir, '.backups', formatTimestamp());
-  const backupState = { enabled: opts.apply && opts.backup, count: 0 };
+  const targets = resolveTargets(opts);
+  const preflight = runSyncPreflight(opts);
+
+  if (preflight.status === 2) {
+    console.log(`\nGupkaHarness bootstrap (${opts.apply ? 'APPLY' : 'DRY-RUN'}, target=${targets.label}):`);
+    console.error('Sync preflight failed — no files were written.');
+    if (preflight.stderr) process.stderr.write(preflight.stderr);
+    process.exitCode = 2;
+    return;
+  }
+
+  const backupRoot = makeBackupRoot(opts.agentsDir);
+  const backupState = { enabled: opts.apply && opts.backup, count: 0, files: new Set() };
   const actions = [];
 
-  const syncAntigravity = opts.target === 'auto' || opts.target === 'all' || opts.target === 'antigravity';
   const agentFiles = collectFiles(starterAgentsDir).filter((rel) => {
     if (!opts.skipSkills) return true;
     return !toForwardSlashes(rel).startsWith('skills/');
   });
 
   for (const rel of agentFiles) {
-    planCopy(join(starterAgentsDir, rel), join(opts.agentsDir, rel), join('agents', rel), opts, backupRoot, backupState, actions);
+    const src = join(starterAgentsDir, rel);
+    const dest = join(opts.agentsDir, rel);
+    if (toForwardSlashes(rel) === 'mcp_config.json') {
+      planMcpRegistry(src, dest, opts, backupRoot, backupState, actions);
+    } else {
+      planCopy(src, dest, join('agents', rel), opts, backupRoot, backupState, actions);
+    }
   }
 
-  if (syncAntigravity) {
+  if (targets.syncAntigravity) {
     for (const rel of collectFiles(starterGeminiDir)) {
       planCopy(join(starterGeminiDir, rel), join(opts.geminiDir, rel), join('gemini', rel), opts, backupRoot, backupState, actions);
     }
@@ -249,7 +363,11 @@ function main() {
     }
   }
 
-  printSummary(opts, actions, backupRoot, backupState);
+  if (opts.apply) {
+    backupSyncTargets(opts, targets, preflight, backupRoot, backupState);
+  }
+
+  printSummary(opts, targets, actions, backupRoot, backupState, preflight);
 
   if (opts.apply) {
     console.log('\nRunning shared-mcp.mjs sync & check:');

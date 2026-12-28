@@ -8,8 +8,8 @@ import test from 'node:test';
 
 const bootstrapPath = fileURLToPath(new URL('../scripts/bootstrap.mjs', import.meta.url));
 
-function makeTempProfile(t) {
-  const root = mkdtempSync(join(tmpdir(), 'gupka-harness-boot-'));
+function makeTempProfile(t, prefix = 'gupka-harness-boot-') {
+  const root = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return {
     root,
@@ -29,11 +29,12 @@ function runBootstrap(profile, extraArgs = []) {
   ], { encoding: 'utf8' });
 }
 
-test('dry-run writes zero files to disk', (t) => {
+test('dry-run writes zero files to disk and shows resolved target + sync preview', (t) => {
   const profile = makeTempProfile(t);
   const res = runBootstrap(profile, ['--dry-run']);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout, /DRY-RUN/);
+  assert.match(res.stdout, /DRY-RUN, target=antigravity\)/);
+  assert.match(res.stdout, /Sync preview \(shared-mcp\.mjs --check\):/);
   assert.equal(existsSync(profile.agentsDir), false);
   assert.equal(existsSync(profile.geminiDir), false);
   assert.equal(existsSync(profile.codexDir), false);
@@ -75,6 +76,72 @@ test('apply installs Antigravity-only SSOT cleanly and passes installed tests', 
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
 });
 
+test('preserves and backs up existing Gemini mcp_config.json when SSOT registry is missing', (t) => {
+  const profile = makeTempProfile(t);
+  mkdirSync(profile.geminiDir, { recursive: true });
+  const existingGeminiMcp = {
+    mcpServers: {
+      'my-private-server': { url: 'https://private.example.org/mcp' },
+    },
+  };
+  writeFileSync(join(profile.geminiDir, 'mcp_config.json'), JSON.stringify(existingGeminiMcp, null, 2) + '\n');
+
+  const dry = runBootstrap(profile, ['--dry-run']);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /\[SEED\].*mcp_config\.json.*preserve existing Gemini MCP/);
+
+  const applied = runBootstrap(profile, ['--apply', '--backup']);
+  assert.equal(applied.status, 0, applied.stderr);
+
+  const seeded = JSON.parse(readFileSync(join(profile.agentsDir, 'mcp_config.json'), 'utf8'));
+  assert.ok(Object.hasOwn(seeded.mcpServers, 'my-private-server'));
+  const geminiAfter = JSON.parse(readFileSync(join(profile.geminiDir, 'mcp_config.json'), 'utf8'));
+  assert.ok(Object.hasOwn(geminiAfter.mcpServers, 'my-private-server'));
+
+  const backupRoot = join(profile.agentsDir, '.backups');
+  assert.ok(existsSync(backupRoot));
+  const [stamp] = readdirSync(backupRoot);
+  assert.ok(existsSync(join(backupRoot, stamp, 'gemini', 'mcp_config.json')));
+});
+
+test('preflight surfaces Codex conflict with exit 2 and writes zero files in dry-run and apply', (t) => {
+  const profile = makeTempProfile(t);
+  mkdirSync(profile.codexDir, { recursive: true });
+  writeFileSync(join(profile.codexDir, 'config.toml'), '');
+  writeFileSync(join(profile.codexDir, 'AGENTS.md'), '# Personal Codex instructions\n');
+
+  const dry = runBootstrap(profile, ['--dry-run']);
+  assert.equal(dry.status, 2);
+  assert.match(dry.stdout, /target=antigravity \+ codex/);
+  assert.match(dry.stderr, /personal AGENTS\.md/i);
+
+  const applied = runBootstrap(profile, ['--apply', '--backup']);
+  assert.equal(applied.status, 2);
+  assert.equal(existsSync(profile.agentsDir), false);
+  assert.equal(existsSync(profile.geminiDir), false);
+});
+
+test('quotes safety-guard script path in hooks.json when home path contains spaces', (t) => {
+  const profile = makeTempProfile(t, 'gupka harness space ');
+  const res = runBootstrap(profile, ['--apply', '--backup']);
+  assert.equal(res.status, 0, res.stderr);
+
+  const hooks = JSON.parse(readFileSync(join(profile.geminiDir, 'hooks.json'), 'utf8'));
+  const command = hooks['destructive-command-guard'].PreToolUse[0].hooks[0].command;
+  assert.match(command, /^node ".+safety-guard\.mjs"$/);
+});
+
+test('skips non-object hooks.json safely without crashing', (t) => {
+  const profile = makeTempProfile(t);
+  mkdirSync(profile.geminiDir, { recursive: true });
+  for (const invalid of ['null', '"hello"', '[1,2]']) {
+    writeFileSync(join(profile.geminiDir, 'hooks.json'), invalid);
+    const res = runBootstrap(profile, ['--dry-run']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /\[SKIP\].*hooks\.json.*expected a JSON object/);
+  }
+});
+
 test('apply auto-syncs Codex when ~/.codex/config.toml exists and preserves custom entries', (t) => {
   const profile = makeTempProfile(t);
   mkdirSync(profile.codexDir, { recursive: true });
@@ -114,4 +181,29 @@ test('re-run preserves user edits and custom hooks; --force creates backups', (t
   assert.notEqual(readFileSync(join(profile.agentsDir, 'AGENTS.md'), 'utf8'), customAgents);
   const backupRoot = join(profile.agentsDir, '.backups');
   assert.ok(existsSync(backupRoot) && readdirSync(backupRoot).length > 0);
+});
+
+test('installed ssot-integrity test accepts JSONC registry and skips .DS_Store in skills/', (t) => {
+  const profile = makeTempProfile(t);
+  assert.equal(runBootstrap(profile, ['--apply', '--backup']).status, 0);
+
+  writeFileSync(
+    join(profile.agentsDir, 'mcp_config.json'),
+    '{\n  // JSONC comment\n  "mcpServers": { "exa": { "url": "https://mcp.exa.ai/mcp", }, }\n}\n'
+  );
+  writeFileSync(join(profile.agentsDir, 'skills', '.DS_Store'), 'junk');
+
+  const testRes = spawnSync(process.execPath, [
+    '--test',
+    join(profile.agentsDir, 'tests', 'ssot-integrity.test.mjs'),
+  ], {
+    env: {
+      ...process.env,
+      AGENTS_HOME: profile.agentsDir,
+      GEMINI_CONFIG_DIR: profile.geminiDir,
+      CODEX_HOME: profile.codexDir,
+    },
+    encoding: 'utf8',
+  });
+  assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
 });

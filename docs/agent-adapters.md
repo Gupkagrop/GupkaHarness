@@ -9,7 +9,7 @@ GupkaHarness treats **`~/.agents/`** as the single source of truth and keeps eve
 | **Google Antigravity** (primary) | `rules.json`, `skills.json`, `mcp_config.json`, `hooks.json`, `rules/*.md` | **Yes** (default) | `~/.gemini/config/` |
 | **OpenAI Codex CLI** | Managed `# BEGIN shared Antigravity MCP` block + generated `AGENTS.md` | **Yes** (auto if `~/.codex/config.toml` exists, or `--target codex\|all`) | `~/.codex/` |
 | **Claude Code** | Thin pointer in `CLAUDE.md` + optional symlinked skills | No (2-line setup below) | `~/.claude/CLAUDE.md` |
-| **Cursor** | Thin rule pointer `.cursor/rules/ssot.mdc` | No (2-line setup below) | `<project>/.cursor/rules/` |
+| **Cursor** | Native repo `AGENTS.md` + plain-text User Rules / `<project>/.cursor/rules/*.mdc` | No (2-line setup below) | Settings / `<project>/.cursor/rules/` |
 | **Gemini CLI** | Thin pointer in `~/.gemini/GEMINI.md` | No (2-line setup below) | `~/.gemini/GEMINI.md` |
 
 ---
@@ -34,7 +34,7 @@ GupkaHarness treats **`~/.agents/`** as the single source of truth and keeps eve
         "hooks": [
           {
             "type": "command",
-            "command": "node /abs/path/to/.agents/scripts/safety-guard.mjs",
+            "command": "node \"/abs/path/to/.agents/scripts/safety-guard.mjs\"",
             "timeout": 5
           }
         ]
@@ -63,10 +63,12 @@ When `~/.codex/config.toml` exists (or when `--target codex` / `--target all` is
 
 ## 3. Claude Code
 
-Add this thin pointer to `~/.claude/CLAUDE.md` (or a repository's `CLAUDE.md`):
+Add this thin `@`-import pointer to `~/.claude/CLAUDE.md` (or a repository's `CLAUDE.md`):
 
 ```markdown
-Read `~/.agents/AGENTS.md` for global engineering conventions and the repository root `AGENTS.md` for project commands and boundaries.
+@~/.agents/AGENTS.md
+
+For project-specific commands and boundaries, follow @AGENTS.md.
 ```
 
 You can also inspect or copy selected skills from `~/.agents/skills/<name>/` into `~/.claude/skills/<name>/` (or symlink on macOS/Linux).
@@ -75,7 +77,13 @@ You can also inspect or copy selected skills from `~/.agents/skills/<name>/` int
 
 ## 4. Cursor
 
-Add `.cursor/rules/ssot.mdc` inside a project (or user rules):
+Cursor natively reads a repository's root `AGENTS.md` without extra setup. For global rules, paste a short pointer into **Cursor Settings -> Rules -> User Rules** (stored as plain text in Cursor's app settings):
+
+```text
+Follow ~/.agents/AGENTS.md for global engineering practices and the repository AGENTS.md for exact build/test commands, boundaries, and gotchas.
+```
+
+For project-scoped rules that need glob matching or YAML frontmatter, create `<project>/.cursor/rules/ssot.mdc` (`.mdc` files are project-only):
 
 ```markdown
 ---

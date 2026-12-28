@@ -6,7 +6,7 @@
   "description": "Universal Agentic SSOT & Harness Kit for Antigravity, Codex, Claude Code & Cursor — Agent-First Deploy",
   "license": "MIT",
   "engines": {
-    "node": ">=20.11.0"
+    "node": ">=22.1.0"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",

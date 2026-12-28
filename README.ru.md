@@ -6,7 +6,7 @@
 
 [English](README.md) · [Русский](README.ru.md)
 
-[![Node.js >=20.11](https://img.shields.io/badge/Node.js-%3E%3D20.11-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js >=22.1](https://img.shields.io/badge/Node.js-%3E%3D22.1-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-blue)](package.json)
 [![Cross-Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-4B5563)](docs/manual-setup.md)
 [![Antigravity-First](https://img.shields.io/badge/primary-Google%20Antigravity-4285F4)](docs/agent-adapters.md)
@@ -62,7 +62,7 @@ flowchart LR
 | **5 скилов** | `starter/agents/skills/` | `project-harness-init`, `pre-commit-verify`, `harness-ratchet`, `handoff`, `find-skills` |
 | **8 шаблонов** | `starter/agents/templates/` | `AGENTS.md`, `TASK.md`, `CONTINUITY.md`, `.gitignore`, `.antigravityignore`, `.repomixignore`, шаблоны хуков |
 | **Политика памяти** | `starter/agents/memory/INDEX.md` | Строгий регламент `basic-memory`: по умолчанию только SSOT (`<ProjectName>-<Purpose>` для редких проектных заметок) |
-| **Тонкий слой IDE** | `starter/gemini/` | Antigravity `GEMINI.md` (`<= 30` строк) + модульные `model_decision` правила |
+| **Тонкий слой IDE** | `starter/gemini/` | Antigravity `GEMINI.md` (`<= 30` строк) + модульные `model_decision` правила (`mcp-guidelines.md`, `orchestration-guide.md`) |
 | **Установщик** | `scripts/bootstrap.mjs` | Безопасный `--dry-run` по умолчанию, бэкапы, аккуратный merge `hooks.json` |
 | **Тесты** | `tests/` + `starter/agents/tests/` | e2e-установка, синхронизация, защита команд, целостность SSOT и аудит отсутствия личных данных |
 
@@ -112,6 +112,24 @@ node --test "$HOME/.agents/tests/*.test.mjs"
 - [docs/staying-current.md](docs/staying-current.md) — как держать харнесс актуальным по свежим исследованиям
 
 ---
+
+## Структура репозитория
+
+```text
+GupkaHarness/
+├── AGENT_SETUP.md              # Agent-First протокол развёртывания
+├── AGENTS.md                   # Карта репозитория (dogfooding стандарта)
+├── README.md                   # Английский обзор (основной)
+├── README.ru.md                # Русский обзор
+├── package.json                # Zero-deps скрипты (Node.js >=22.1)
+├── docs/                       # Архитектура, адаптеры, ручная установка, каталог, гид по исследованиям
+├── scripts/
+│   └── bootstrap.mjs           # Кроссплатформенный установщик (--dry-run, backup, merge)
+├── starter/
+│   ├── agents/                 # Портативный SSOT ~/.agents/
+│   └── gemini/                 # Тонкий слой Antigravity ~/.gemini/config/
+└── tests/                      # Автотесты + проверка отсутствия личных данных
+```
 
 ## Лицензия
 

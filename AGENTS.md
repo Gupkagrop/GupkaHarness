@@ -2,7 +2,7 @@
 
 ## 1. Project & Stack
 - **Project:** GupkaHarness — Universal Agentic SSOT & Harness Starter Kit
-- **Runtime:** Node.js `>= 20.11.0` (ESM, zero runtime/dev dependencies)
+- **Runtime:** Node.js `>= 22.1.0` (ESM, zero runtime/dev dependencies)
 - **Platforms:** Windows, macOS, Linux
 
 ## 2. Exact Commands (Deterministic Sensors)

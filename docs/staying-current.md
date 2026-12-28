@@ -17,7 +17,7 @@ Prefer primary engineering blogs and official specs over SEO rewrites:
 | Source | Canonical Link | Key Topics / Articles to Watch |
 |---|---|---|
 | **Anthropic Engineering** | https://www.anthropic.com/engineering | *Building Effective Agents*, *Effective Context Engineering for AI Agents*, *Effective Harnesses for Long-Running Agents* |
-| **OpenAI Engineering & `AGENTS.md`** | https://openai.com/ · https://agentsmd.io/ | *Harness Engineering*, Codex harness architecture, `AGENTS.md` conventions |
+| **OpenAI Engineering & `AGENTS.md`** | https://openai.com/ · https://agents.md/ | *Harness Engineering*, Codex harness architecture, `AGENTS.md` conventions |
 | **Google Antigravity Docs** | https://antigravity.google/ | Skills (`SKILL.md`), Lifecycle Hooks, Streamable HTTP MCP, Workspace Trust, Security Oversight |
 | **Martin Fowler / Thoughtworks** | https://martinfowler.com/ | *Context Engineering for Coding Agents*, *Harness Engineering for Coding Agent Users* (*Guides vs. Sensors*) |
 | **Model Context Protocol** | https://modelcontextprotocol.io/ | Transport spec, tool filtering, MCP Apps, security guidance |
@@ -45,7 +45,7 @@ Run this lightweight 15-minute loop once a month or whenever you switch to a new
 Paste this into your agent once a month to review your SSOT against recent primary research:
 
 ```text
-Audit my global agent SSOT (~/.agents/ and ~/.gemini/config/) against the latest primary engineering research from Anthropic Engineering (anthropic.com/engineering), OpenAI / AGENTS.md (openai.com, agentsmd.io), Google Antigravity Docs (antigravity.google), Martin Fowler / Thoughtworks (martinfowler.com), and Model Context Protocol (modelcontextprotocol.io).
+Audit my global agent SSOT (~/.agents/ and ~/.gemini/config/) against the latest primary engineering research from Anthropic Engineering (anthropic.com/engineering), OpenAI / AGENTS.md (openai.com, agents.md), Google Antigravity Docs (antigravity.google), Martin Fowler / Thoughtworks (martinfowler.com), and Model Context Protocol (modelcontextprotocol.io).
 
 Do not edit any files yet. Return:
 1. New high-signal practices worth adopting (with source links and dates).

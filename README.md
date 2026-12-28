@@ -6,7 +6,7 @@
 
 [English](README.md) · [Русский](README.ru.md)
 
-[![Node.js >=20.11](https://img.shields.io/badge/Node.js-%3E%3D20.11-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js >=22.1](https://img.shields.io/badge/Node.js-%3E%3D22.1-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-blue)](package.json)
 [![Cross-Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-4B5563)](docs/manual-setup.md)
 [![Antigravity-First](https://img.shields.io/badge/primary-Google%20Antigravity-4285F4)](docs/agent-adapters.md)
@@ -121,7 +121,7 @@ GupkaHarness/
 ├── AGENTS.md                   # Repo operational map (dogfooding the standard)
 ├── README.md                   # English overview (primary)
 ├── README.ru.md                # Russian overview (secondary)
-├── package.json                # Zero-deps scripts (Node.js >=20.11)
+├── package.json                # Zero-deps scripts (Node.js >=22.1)
 ├── docs/                       # Architecture, adapters, manual setup, catalog, research guide
 ├── scripts/
 │   └── bootstrap.mjs           # Cross-platform installer (--dry-run, backup, merge)

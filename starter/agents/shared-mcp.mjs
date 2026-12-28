@@ -2,15 +2,15 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const profile = homedir();
-const geminiConfig = process.env.GEMINI_CONFIG_DIR || join(profile, '.gemini', 'config');
-const agentsPath = process.env.AGENTS_HOME || join(profile, '.agents');
+const geminiConfig = resolve(process.env.GEMINI_CONFIG_DIR || join(profile, '.gemini', 'config'));
+const agentsPath = resolve(process.env.AGENTS_HOME || join(profile, '.agents'));
 const registryPath = join(agentsPath, 'mcp_config.json');
 const antigravityMcpPath = join(geminiConfig, 'mcp_config.json');
-const codexHome = process.env.CODEX_HOME || join(profile, '.codex');
+const codexHome = resolve(process.env.CODEX_HOME || join(profile, '.codex'));
 const codexPath = join(codexHome, 'config.toml');
 const skillsPath = join(agentsPath, 'skills');
 const skillsManifestPath = join(geminiConfig, 'skills.json');
@@ -57,7 +57,7 @@ async function launch(name) {
     args = [npx, ...args];
   }
 
-  await new Promise((resolve, reject) => {
+  await new Promise((resolvePromise, reject) => {
     const child = spawn(command, args, {
       cwd: server.cwd,
       env: { ...process.env, ...server.env },
@@ -67,7 +67,7 @@ async function launch(name) {
     child.once('error', reject);
     child.once('exit', (code) => {
       process.exitCode = code ?? 1;
-      resolve();
+      resolvePromise();
     });
     process.once('SIGTERM', () => child.kill());
     process.once('SIGINT', () => child.kill());
@@ -165,6 +165,68 @@ function findMarkerLines(original, marker) {
   return matches;
 }
 
+// Parses a TOML dotted key or table path into unquoted segments.
+function parseTomlKeyPath(raw) {
+  const segments = [];
+  const tokenRe = /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^']*)'|([A-Za-z0-9_-]+)/g;
+  let pos = 0;
+  while (pos < raw.length) {
+    while (pos < raw.length && /\s/.test(raw[pos])) pos++;
+    if (pos >= raw.length) break;
+    tokenRe.lastIndex = pos;
+    const match = tokenRe.exec(raw);
+    if (!match || match.index !== pos) return null;
+    segments.push(match[1] ?? match[2] ?? match[3]);
+    pos = tokenRe.lastIndex;
+    while (pos < raw.length && /\s/.test(raw[pos])) pos++;
+    if (pos < raw.length) {
+      if (raw[pos] !== '.') return null;
+      pos++;
+    }
+  }
+  return segments.length ? segments : null;
+}
+
+// Collects server names already defined via [mcp_servers.<name>], [mcp_servers] keys, or dotted keys.
+function findExistingCodexServers(toml) {
+  const existing = new Set();
+  let inMultiline = null;
+  let currentSection = [];
+
+  for (const rawLine of toml.split(/\r?\n/)) {
+    if (inMultiline) {
+      inMultiline = advanceTomlMultiline(rawLine, inMultiline);
+      continue;
+    }
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    const headerMatch = trimmed.match(/^\[{1,2}\s*([^\]]+?)\s*\]{1,2}\s*(?:#.*)?$/);
+    if (headerMatch) {
+      const path = parseTomlKeyPath(headerMatch[1]);
+      currentSection = path ?? [];
+      if (currentSection[0] === 'mcp_servers' && currentSection[1]) {
+        existing.add(currentSection[1]);
+      }
+      continue;
+    }
+
+    const eqIndex = rawLine.indexOf('=');
+    if (eqIndex > 0) {
+      const keyPath = parseTomlKeyPath(rawLine.slice(0, eqIndex).trim());
+      if (keyPath) {
+        if (currentSection.length === 1 && currentSection[0] === 'mcp_servers') {
+          existing.add(keyPath[0]);
+        } else if (currentSection.length === 0 && keyPath.length >= 2 && keyPath[0] === 'mcp_servers') {
+          existing.add(keyPath[1]);
+        }
+      }
+    }
+    inMultiline = advanceTomlMultiline(rawLine, inMultiline);
+  }
+  return existing;
+}
+
 function managedCodexConfig(original, servers) {
   const starts = findMarkerLines(original, begin);
   const ends = findMarkerLines(original, end);
@@ -179,8 +241,7 @@ function managedCodexConfig(original, servers) {
   const suffix = hasBlock ? original.slice(ends[0].end).replace(/^\r?\n/, '') : '';
   const rest = hasBlock ? prefix + suffix : original;
   const newline = original.includes('\r\n') ? '\r\n' : '\n';
-  const existing = new Set(Array.from(rest.matchAll(/^\s*\[mcp_servers\s*\.\s*["']?([-\w]+)["']?\s*(?:\]|\.)/gm),
-    (match) => match[1]));
+  const existing = findExistingCodexServers(rest);
   const lines = [begin, '# Definitions are read from the shared .agents/mcp_config.json.'];
   for (const [name, server] of Object.entries(servers)) {
     if (!/^[-\w]+$/.test(name)) throw new Error('Invalid MCP server name.');
@@ -204,6 +265,7 @@ function managedCodexConfig(original, servers) {
   return rest + (rest.endsWith(newline) ? newline : newline + newline) + block;
 }
 
+// Writes atomically via temp file + rename (note: replaces a symlink target rather than writing through it).
 function replaceFile(path, content) {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -219,11 +281,25 @@ function readOptional(path) {
   return existsSync(path) ? readFileSync(path, 'utf8') : null;
 }
 
+function normalizePathForCompare(p) {
+  const resolved = resolve(p);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
 function withManifestEntry(path, entryPath) {
   const existing = readOptional(path);
   const manifest = existing === null ? {} : readJson(path);
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    throw new Error(`Expected a JSON object in ${basename(path)}.`);
+  }
+  if (manifest.entries !== undefined && !Array.isArray(manifest.entries)) {
+    throw new Error(`Expected "entries" to be an array in ${basename(path)}.`);
+  }
   manifest.entries ??= [];
-  if (manifest.entries.some((entry) => entry.path === entryPath)) return existing;
+  const targetNorm = normalizePathForCompare(entryPath);
+  if (manifest.entries.some((entry) => entry && typeof entry.path === 'string' && normalizePathForCompare(entry.path) === targetNorm)) {
+    return existing;
+  }
   manifest.entries.push({ path: entryPath });
   return JSON.stringify(manifest, null, 2) + '\n';
 }
