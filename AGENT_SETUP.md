@@ -53,8 +53,8 @@ Offer the user two quick, optional customizations (apply only after confirmation
 Run both checks and report the exact results:
 
 ```bash
-node ~/.agents/shared-mcp.mjs --check
-node --test ~/.agents/tests/*.test.mjs
+node "$HOME/.agents/shared-mcp.mjs" --check
+node --test "$HOME/.agents/tests/*.test.mjs"
 ```
 
 Expected outcome:

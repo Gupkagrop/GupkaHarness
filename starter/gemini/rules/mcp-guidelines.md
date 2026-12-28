@@ -22,7 +22,7 @@ Modular on-demand rule for choosing MCP servers vs. official CLIs and keeping th
 | **GitHub PRs, Issues & CI Runs** | `gh` CLI (`gh issue\|pr\|search\|run\|api ... --json --jq`) | `git` CLI |
 
 ## 2. MCP Hygiene & Layer Boundaries
-- **Single registry:** Edit only `~/.agents/mcp_config.json` and run `node ~/.agents/shared-mcp.mjs --apply`. Never edit `~/.gemini/config/mcp_config.json` directly and never hardcode tokens (use OS env vars, OAuth, or `env_http_headers`).
+- **Single registry:** Edit only `~/.agents/mcp_config.json` and run `node "$HOME/.agents/shared-mcp.mjs" --apply`. Never edit `~/.gemini/config/mcp_config.json` directly and never hardcode tokens (use OS env vars, OAuth, or `env_http_headers`).
 - **Streamable HTTP:** Use the canonical `"url"` key for remote MCP servers (legacy `"serverUrl"` / HTTP+SSE are deprecated).
 - **Lean prefix:** Prefer official CLIs (`gh`, `docker`, `psql`, cloud CLIs) over permanent MCP schemas; use `enabledTools` allowlists when a server exposes many tools.
 - **Project-local scope:** In Antigravity, put project-specific MCPs in `<project>/.agents/plugins/<name>/{plugin.json,mcp_config.json}` (bare `<project>/.agents/mcp_config.json` is not auto-discovered).

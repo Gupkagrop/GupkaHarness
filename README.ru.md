@@ -23,7 +23,7 @@
 ```text
 Клонируй https://github.com/Gupkagrop/GupkaHarness (или изучи локально) и строго выполни инструкцию из AGENT_SETUP.md.
 Сначала проверь окружение и запусти `node scripts/bootstrap.mjs --dry-run`, покажи мне список CREATE / SKIP / MERGE и дождись подтверждения перед запуском `--apply --backup`.
-После установки проверь `node ~/.agents/shared-mcp.mjs --check` и `node --test ~/.agents/tests/*.test.mjs`.
+После установки проверь `node "$HOME/.agents/shared-mcp.mjs" --check` и `node --test "$HOME/.agents/tests/*.test.mjs"`.
 ```
 
 Полный машиночитаемый протокол находится в [AGENT_SETUP.md](AGENT_SETUP.md) (на английском — для максимальной точности любого агента).
@@ -84,8 +84,8 @@ npm run install:ssot
 npm test
 
 # 4. Проверка развёрнутого SSOT
-node ~/.agents/shared-mcp.mjs --check
-node --test ~/.agents/tests/*.test.mjs
+node "$HOME/.agents/shared-mcp.mjs" --check
+node --test "$HOME/.agents/tests/*.test.mjs"
 ```
 
 Для ручного развёртывания и особенностей Windows (PowerShell 5.1/7), macOS и Linux см. [docs/manual-setup.md](docs/manual-setup.md).

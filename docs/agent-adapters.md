@@ -55,7 +55,7 @@ GupkaHarness treats **`~/.agents/`** as the single source of truth and keeps eve
 
 When `~/.codex/config.toml` exists (or when `--target codex` / `--target all` is passed), `shared-mcp.mjs`:
 1. Manages **only** the block between `# BEGIN shared Antigravity MCP` and `# END shared Antigravity MCP` inside `~/.codex/config.toml`, leaving all personal settings untouched.
-2. Launches stdio MCP servers through `node ~/.agents/shared-mcp.mjs --launch <name>` so Windows quoting and `npx` resolution remain reliable.
+2. Launches stdio MCP servers through `node "$HOME/.agents/shared-mcp.mjs" --launch <name>` so Windows quoting and `npx` resolution remain reliable.
 3. Translates `enabledTools` / `disabledTools` into Codex TOML `enabled_tools` / `disabled_tools`.
 4. Generates `~/.codex/AGENTS.md` with the marker `<!-- Generated from the shared .agents/AGENTS.md. -->`. It refuses to overwrite a personal `~/.codex/AGENTS.md` that lacks the marker (and safely preserves a leading `DELEGATOR_HOOK` block if present).
 

@@ -34,8 +34,8 @@ Run this lightweight 15-minute loop once a month or whenever you switch to a new
 4. **Apply *Build to Delete*:** test removing rules or MCP servers you haven't used in 30+ days; keep only what still prevents measurable regressions.
 5. **Re-run deterministic checks:**
    ```bash
-   node ~/.agents/shared-mcp.mjs --check
-   node --test ~/.agents/tests/*.test.mjs
+   node "$HOME/.agents/shared-mcp.mjs" --check
+   node --test "$HOME/.agents/tests/*.test.mjs"
    ```
 
 ---

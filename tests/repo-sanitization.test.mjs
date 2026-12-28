@@ -93,3 +93,16 @@ test('all relative Markdown links in README, AGENT_SETUP, and docs resolve to re
     }
   }
 });
+
+test('executable node commands use "$HOME/.agents/" instead of unexpanded "~" for Windows PowerShell safety', () => {
+  const unexpandedTilde = /node\s+(?:--test\s+)?~\/\.agents\//;
+  for (const file of collectFiles(repoRoot)) {
+    if (resolve(file) === resolve(selfPath)) continue;
+    const raw = readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      raw,
+      unexpandedTilde,
+      `Found unexpanded "~" in node command in ${file}; use "$HOME/.agents/..." instead`
+    );
+  }
+});

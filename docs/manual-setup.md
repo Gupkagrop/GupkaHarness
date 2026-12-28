@@ -44,14 +44,15 @@ If you want to inspect and copy each file by hand:
 3. Create (or merge into) `~/.gemini/config/hooks.json` with a top-level `"destructive-command-guard"` key pointing `"command"` to `node <abs-path-with-forward-slashes>/.agents/scripts/safety-guard.mjs`.
 4. Run the syncer and verification suite:
    ```bash
-   node ~/.agents/shared-mcp.mjs --apply
-   node ~/.agents/shared-mcp.mjs --check
-   node --test ~/.agents/tests/*.test.mjs
+   node "$HOME/.agents/shared-mcp.mjs" --apply
+   node "$HOME/.agents/shared-mcp.mjs" --check
+   node --test "$HOME/.agents/tests/*.test.mjs"
    ```
 
 ### Windows PowerShell 5.1 Notes
 
 - Do **not** use `&&` or `||` in Windows PowerShell 5.1; separate commands with `;` and check `$LASTEXITCODE`.
+- PowerShell does **not** expand `~` for native binaries like `node` (an unexpanded tilde glob can silently run 0 tests with exit `0`). Always quote `"$HOME/.agents/..."` so the same command works on Windows PowerShell, macOS, and Linux.
 - Always write config/skill Markdown files in **UTF-8 without BOM** and **LF (`\n`)** line endings.
 - **Never use NTFS junctions or symlinks** inside `~/.agents/skills/` — install skills as real directories so every client discovers them reliably.
 - Pin **`--python 3.12`** for Python `uvx` MCP servers (avoids native wheel build failures on newer Python releases).

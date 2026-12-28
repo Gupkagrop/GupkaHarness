@@ -23,7 +23,7 @@ Send this prompt to **Google Antigravity**, **Codex CLI**, **Claude Code**, or *
 ```text
 Clone https://github.com/Gupkagrop/GupkaHarness (or inspect it locally) and read AGENT_SETUP.md strictly from top to bottom.
 Run environment checks and `node scripts/bootstrap.mjs --dry-run` first, show me the planned CREATE / SKIP / MERGE actions, and wait for my confirmation before running `--apply --backup`.
-After installation, verify `node ~/.agents/shared-mcp.mjs --check` and `node --test ~/.agents/tests/*.test.mjs`.
+After installation, verify `node "$HOME/.agents/shared-mcp.mjs" --check` and `node --test "$HOME/.agents/tests/*.test.mjs"`.
 ```
 
 See the full machine-readable deployment protocol in [AGENT_SETUP.md](AGENT_SETUP.md).
@@ -84,8 +84,8 @@ npm run install:ssot
 npm test
 
 # 4. Verify your installed SSOT
-node ~/.agents/shared-mcp.mjs --check
-node --test ~/.agents/tests/*.test.mjs
+node "$HOME/.agents/shared-mcp.mjs" --check
+node --test "$HOME/.agents/tests/*.test.mjs"
 ```
 
 Prefer manual installation or OS-specific tips (Windows PowerShell 5.1/7, macOS, Linux)? Follow [docs/manual-setup.md](docs/manual-setup.md).

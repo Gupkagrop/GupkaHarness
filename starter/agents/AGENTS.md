@@ -5,7 +5,7 @@ trigger: always_on
 # Global Instructions for AI Agents
 
 > Customize language preferences, commit conventions, and tool routing below to match your workflow.
-> Edit **only** `~/.agents/AGENTS.md` and `~/.agents/mcp_config.json`, then run `node ~/.agents/shared-mcp.mjs --apply`.
+> Edit **only** `~/.agents/AGENTS.md` and `~/.agents/mcp_config.json`, then run `node "$HOME/.agents/shared-mcp.mjs" --apply`.
 
 ## 1. Language & Formatting
 - **Preferred Chat & Commit Language:** English (customize to your preferred language; keep code identifiers and agent configs in English unless you decide otherwise).
@@ -42,5 +42,5 @@ trigger: always_on
 - Shared SSOT lives in `~/.agents/`: `AGENTS.md`, `mcp_config.json`, `skills/`, `templates/`, `scripts/`, `memory/`, `shared-mcp.mjs`, `tests/`.
 - **Skills:** Install portable skills as real directories in `~/.agents/skills/<name>/SKILL.md` (no Windows NTFS junctions).
 - **MCP & Rules:** Edit **only** `~/.agents/mcp_config.json` and `~/.agents/AGENTS.md` — never edit generated mirrors (`~/.gemini/config/mcp_config.json`, `~/.codex/AGENTS.md`, or the `# BEGIN shared Antigravity MCP` block in `~/.codex/config.toml`).
-- **Sync & Verify:** Run `node ~/.agents/shared-mcp.mjs --check`, `--apply`, then `--check` (exit `0`), and `node --test ~/.agents/tests/*.test.mjs`.
+- **Sync & Verify:** Run `node "$HOME/.agents/shared-mcp.mjs" --check`, `--apply`, then `--check` (exit `0`), and `node --test "$HOME/.agents/tests/*.test.mjs"`.
 - Treat external reviews as proposals until relevant build/test/repro checks pass; get explicit approval before external review.
