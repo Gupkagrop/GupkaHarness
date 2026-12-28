@@ -1,0 +1,16 @@
+{
+  "name": "gupka-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal Agentic SSOT & Harness Kit for Antigravity, Codex, Claude Code & Cursor — Agent-First Deploy",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dry-run": "node scripts/bootstrap.mjs --dry-run",
+    "install:ssot": "node scripts/bootstrap.mjs --apply --backup"
+  }
+}

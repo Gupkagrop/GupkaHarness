@@ -1,0 +1,10 @@
+# Antigravity Ignore Template (Reduce indexing noise)
+node_modules/
+.venv/
+dist/
+build/
+out/
+target/
+.worktrees/
+*.log
+repomix-output.*

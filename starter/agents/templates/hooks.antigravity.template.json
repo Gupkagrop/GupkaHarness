@@ -1,0 +1,17 @@
+{
+  "project-post-edit-check": {
+    "enabled": false,
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<verified-fast-project-lint-or-typecheck-command>",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+# Continuity Handoff
+
+Template for `.agent/CONTINUITY.md` (`<= 120` lines) used for manual handoff after a phase reset via New Conversation (not loaded automatically at session start).
+
+## Ownership Boundary
+- **`TASK.md`** owns the ticket backlog and deterministic verification commands.
+- **`.agent/CONTINUITY.md`** owns active-session handoff state after a phase reset. Archive or delete once the task is committed.
+
+## Active Goal & Acceptance Criteria
+- Goal:
+- Done looks like:
+
+## First-Read Files
+- `path/to/file` — why
+
+## Decisions (Accepted / Rejected)
+- Accepted:
+- Rejected:
+
+## Completed With Evidence
+- [x] Step — command / observed result
+
+## Blockers & Exact Next Step
+- Blocker:
+- Next step:

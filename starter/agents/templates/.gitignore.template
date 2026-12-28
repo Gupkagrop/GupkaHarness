@@ -1,0 +1,39 @@
+# Language-Agnostic Git Ignore Template
+# Add ecosystem-specific dependency/build directories discovered for the project.
+
+# Environment Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Ephemeral Agent & Worktree Artifacts
+repomix-output.*
+.worktrees/
+
+# Common Dependency & Virtual Environment Caches
+node_modules/
+.pnpm-store/
+.venv/
+
+# Common Build & Compiled Outputs
+dist/
+build/
+out/
+obj/
+target/
+
+# Logs & Diagnostics
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# IDE & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+[Dd]esktop.ini

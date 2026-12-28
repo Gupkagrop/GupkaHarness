@@ -1,0 +1,31 @@
+# Environment Secrets & Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*
+*secret*
+
+# Node.js Dependencies & Logs
+node_modules/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Ephemeral Agent & Worktree Artifacts
+.worktrees/
+tmp/
+.backups/
+repomix-output.*
+
+# IDE & OS Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+[Dd]esktop.ini
+.idea/
+.vscode/

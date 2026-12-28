@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
+import test from 'node:test';
+
+const home = homedir();
+const agentsDir = process.env.AGENTS_HOME || join(home, '.agents');
+const geminiConfigDir = process.env.GEMINI_CONFIG_DIR || join(home, '.gemini', 'config');
+
+// Recursively collects Markdown files inside a directory.
+function collectMarkdownFiles(dir) {
+  if (!existsSync(dir)) return [];
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) results.push(...collectMarkdownFiles(full));
+    else if (entry.isFile() && entry.name.endsWith('.md')) results.push(full);
+  }
+  return results;
+}
+
+test('all SSOT skills are real UTF-8 directories with valid frontmatter', () => {
+  const skillsDir = join(agentsDir, 'skills');
+  if (!existsSync(skillsDir)) return;
+
+  for (const name of readdirSync(skillsDir)) {
+    const dirPath = join(skillsDir, name);
+    const stat = lstatSync(dirPath);
+    assert.ok(stat.isDirectory() && !stat.isSymbolicLink(), `Skill "${name}" must be a real directory, not a symlink/junction`);
+
+    const skillFile = join(dirPath, 'SKILL.md');
+    const raw = readFileSync(skillFile, 'utf8');
+    assert.ok(!raw.startsWith('\uFEFF'), `${skillFile} must be UTF-8 without BOM`);
+
+    const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    assert.ok(fm, `${skillFile} is missing YAML frontmatter`);
+    assert.match(fm[1], new RegExp(`^name:\\s*["']?${name}["']?\\s*$`, 'm'), `${skillFile} frontmatter name must match folder "${name}"`);
+    assert.match(fm[1], /^description:/m, `${skillFile} frontmatter must define description`);
+  }
+});
+
+test('all basic-memory notes are indexed in INDEX.md', () => {
+  const memoryDir = join(agentsDir, 'memory');
+  const indexPath = join(memoryDir, 'INDEX.md');
+  if (!existsSync(indexPath)) return;
+
+  const indexContent = readFileSync(indexPath, 'utf8');
+  const notes = collectMarkdownFiles(memoryDir).filter((file) => basename(file) !== 'INDEX.md');
+  for (const note of notes) {
+    const title = basename(note, '.md');
+    assert.ok(indexContent.includes(`[[${title}]]`), `Memory note "${title}" is missing from INDEX.md`);
+  }
+});
+
+test('global rule files stay within strict line budgets', () => {
+  const agentsFile = join(agentsDir, 'AGENTS.md');
+  const agentsLines = readFileSync(agentsFile, 'utf8').trimEnd().split(/\r?\n/).length;
+  assert.ok(agentsLines <= 80, `AGENTS.md has ${agentsLines} lines (budget <= 80)`);
+
+  const geminiFile = join(geminiConfigDir, 'GEMINI.md');
+  if (existsSync(geminiFile)) {
+    const geminiLines = readFileSync(geminiFile, 'utf8').trimEnd().split(/\r?\n/).length;
+    assert.ok(geminiLines <= 30, `GEMINI.md has ${geminiLines} lines (budget <= 30)`);
+  }
+});
+
+test('SSOT mcp_config.json uses canonical url fields and pinned versions', () => {
+  const cfg = JSON.parse(readFileSync(join(agentsDir, 'mcp_config.json'), 'utf8'));
+  const servers = cfg.mcpServers ?? {};
+
+  for (const [name, spec] of Object.entries(servers)) {
+    assert.ok(!Object.hasOwn(spec, 'serverUrl'), `MCP "${name}" must use canonical "url", not legacy "serverUrl"`);
+    const args = Array.isArray(spec.args) ? spec.args : [];
+    for (const arg of args) {
+      assert.doesNotMatch(String(arg), /@latest\b/i, `MCP "${name}" must pin an exact version instead of @latest`);
+    }
+  }
+});
+
+test('Antigravity hooks.json uses top-level named keys when present', () => {
+  const hooksPath = join(geminiConfigDir, 'hooks.json');
+  if (!existsSync(hooksPath)) return;
+
+  const hooks = JSON.parse(readFileSync(hooksPath, 'utf8'));
+  assert.ok(!Object.hasOwn(hooks, 'hooks'), 'Antigravity hooks.json must NOT wrap entries inside top-level "hooks"');
+  if (Object.hasOwn(hooks, 'destructive-command-guard')) {
+    assert.equal(hooks['destructive-command-guard']?.enabled, true, 'destructive-command-guard must be enabled');
+  }
+});

@@ -1,0 +1,12 @@
+# Repomix Ignore Template (Keep snapshots lean)
+node_modules/
+.venv/
+dist/
+build/
+out/
+target/
+.worktrees/
+*.log
+*.lock
+.env
+.env.*

@@ -1,0 +1,43 @@
+{
+  "mcpServers": {
+    "basic-memory": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        "3.12",
+        "basic-memory==1.1.0",
+        "mcp"
+      ]
+    },
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@1.17.0",
+        "--autoConnect",
+        "--no-usage-statistics",
+        "--no-performance-crux"
+      ]
+    },
+    "exa": {
+      "url": "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa,get_code_context_exa"
+    },
+    "deepwiki": {
+      "url": "https://mcp.deepwiki.com/mcp"
+    },
+    "microsoft-learn": {
+      "url": "https://learn.microsoft.com/api/mcp"
+    },
+    "screenrove": {
+      "url": "https://screenrove.com/mcp",
+      "enabledTools": [
+        "search_screens",
+        "get_design",
+        "get_screen_image",
+        "get_flow",
+        "search_motion",
+        "check_my_ui"
+      ]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<verified-fast-project-lint-or-typecheck-command>",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
