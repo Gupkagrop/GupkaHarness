@@ -126,6 +126,11 @@ test('detects Codex MCP collisions in [mcp_servers] inline keys and dotted keys'
   const dottedRes = run('--check');
   assert.equal(dottedRes.status, 2);
   assert.match(dottedRes.stderr, /already defines MCP server exa/);
+
+  writeFileSync(join(codex, 'config.toml'), 'mcp_servers = { exa = { url = "https://other.example.org/mcp" } }\n');
+  const inlineTableRes = run('--check');
+  assert.equal(inlineTableRes.status, 2);
+  assert.match(inlineTableRes.stderr, /already defines MCP server exa/);
 });
 
 test('empty config.toml starts directly with managed block marker and ignores markers in multiline strings', (t) => {

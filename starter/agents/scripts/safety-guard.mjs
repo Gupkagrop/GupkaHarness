@@ -6,8 +6,12 @@ const RM_VALUE_FLAGS = new Set(['-erroraction', '-ea', '-confirm', '-whatif', '-
 const RM_PATH_FLAGS = new Set(['-path', '-literalpath']);
 const SAFE_TEMP_SEGMENTS = new Set(['scratch', 'tmp', 'temp']);
 const SQL_DESTRUCTIVE_RE = /\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE\s+(?:TABLE\s+)?(?![-\s])["`[\]A-Za-z_])/i;
+const SHELL_POSIX_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'dash']);
+const SHELL_PS_WRAPPERS = new Set(['pwsh', 'pwsh.exe', 'powershell', 'powershell.exe']);
+const TEXT_COMMANDS = new Set(['echo', 'printf', 'write-output', 'write-host']);
+const MAX_EVAL_DEPTH = 3;
 
-// Splits a command line on ;, &&, ||, newline, and single | while preserving quoted sections.
+// Splits a command line on ;, &&, ||, newline, single |, and single & (excluding 2>&1) while preserving quotes.
 function splitCommandSegments(cmd) {
   const segments = [];
   let current = '';
@@ -16,11 +20,8 @@ function splitCommandSegments(cmd) {
     const ch = cmd[i];
     if (quote) {
       current += ch;
-      if (quote === '"' && ch === '\\' && i + 1 < cmd.length) {
-        current += cmd[++i];
-      } else if (ch === quote) {
-        quote = null;
-      }
+      if (quote === '"' && ch === '\\' && i + 1 < cmd.length) current += cmd[++i];
+      else if (ch === quote) quote = null;
       continue;
     }
     if (ch === '"' || ch === "'") {
@@ -40,6 +41,11 @@ function splitCommandSegments(cmd) {
       continue;
     }
     if (ch === '|') {
+      segments.push(current);
+      current = '';
+      continue;
+    }
+    if (ch === '&' && cmd[i - 1] !== '>' && cmd[i + 1] !== '>') {
       segments.push(current);
       current = '';
       continue;
@@ -102,7 +108,75 @@ function tokenizeSegment(segment) {
   return tokens;
 }
 
-// Returns the git subcommand index and remaining args for every git invocation in a segment.
+// Extracts balanced $(...) command substitutions outside single quotes.
+function extractSubshells(segment) {
+  const found = [];
+  let quote = null;
+  for (let i = 0; i < segment.length - 1; i++) {
+    const ch = segment[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '\\') { i++; continue; }
+      if (ch === '"') quote = null;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '$' && segment[i + 1] === '(') {
+      let depth = 1;
+      let j = i + 2;
+      while (j < segment.length && depth > 0) {
+        if (segment[j] === '(') depth++;
+        else if (segment[j] === ')') depth--;
+        j++;
+      }
+      if (depth === 0) {
+        found.push(segment.slice(i + 2, j - 1));
+        i = j - 1;
+      }
+    }
+  }
+  return found;
+}
+
+// Extracts inner command payloads passed to bash/sh/cmd/pwsh/powershell wrappers.
+function extractShellWrapperCommands(tokens) {
+  const payloads = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const cmd = tokens[i].value.replace(/^.*[\\/]/, '').toLowerCase();
+    if (SHELL_POSIX_WRAPPERS.has(cmd)) {
+      for (let j = i + 1; j < tokens.length; j++) {
+        if (/^-[a-z]*c[a-z]*$/i.test(tokens[j].value) && tokens[j + 1]) {
+          payloads.push(tokens[j + 1].value);
+          break;
+        }
+      }
+      continue;
+    }
+    if (cmd === 'cmd' || cmd === 'cmd.exe') {
+      for (let j = i + 1; j < tokens.length; j++) {
+        if (/^\/[ck]$/i.test(tokens[j].value) && tokens[j + 1]) {
+          payloads.push(tokens.slice(j + 1).map((t) => t.value).join(' '));
+          break;
+        }
+      }
+      continue;
+    }
+    if (SHELL_PS_WRAPPERS.has(cmd)) {
+      for (let j = i + 1; j < tokens.length; j++) {
+        if (/^-(?:c|command)$/i.test(tokens[j].value) && tokens[j + 1]) {
+          payloads.push(tokens.slice(j + 1).map((t) => t.value).join(' '));
+          break;
+        }
+      }
+    }
+  }
+  return payloads;
+}
+
 function findGitSubcommand(tokens) {
   for (let i = 0; i < tokens.length; i++) {
     const cmd = tokens[i].value.replace(/^.*[\\/]/, '').toLowerCase();
@@ -127,6 +201,11 @@ function findGitSubcommand(tokens) {
 function hasShortFlag(token, letter) {
   if (!/^-[A-Za-z]+$/.test(token)) return false;
   return token.toLowerCase().includes(letter);
+}
+
+// Restricts single-dash recursive flags so PowerShell named params like -Force/-ErrorAction never match.
+function isUnixRecursiveFlag(token) {
+  return /^-[rRfivdI]+$/.test(token) && /[rR]/.test(token);
 }
 
 function isGitForcePush(args) {
@@ -162,17 +241,17 @@ function isCmdRecursiveDelete(args) {
   let recursive = false;
   const targets = [];
   for (const { value } of args) {
-    if (/^\/s(?:$|:)/i.test(value) || hasShortFlag(value, 'r') || /^--recursive$/i.test(value)) {
+    if (/^\/s(?:$|:)/i.test(value) || isUnixRecursiveFlag(value) || /^--recursive$/i.test(value)) {
       recursive = true;
       continue;
     }
-    if (/^\/[a-z]/i.test(value) || value.startsWith('-')) continue;
+    if (/^\/[a-z](?:$|:)/i.test(value) || value.startsWith('-')) continue;
     targets.push(value);
   }
   return recursive && targets.some((target) => !isSafeTempTarget(target));
 }
 
-function isUnixOrPsRecursiveDelete(args) {
+function isUnixOrPsRecursiveDelete(args, allowSlashFlags = false) {
   let recursive = false;
   let afterDoubleDash = false;
   const targets = [];
@@ -187,7 +266,13 @@ function isUnixOrPsRecursiveDelete(args) {
       continue;
     }
     const lower = value.toLowerCase();
-    if (lower === '--recursive' || lower === '-recurse' || lower.startsWith('-recurse:') || hasShortFlag(value, 'r')) {
+    if (
+      lower === '--recursive' ||
+      lower === '-recurse' ||
+      lower.startsWith('-recurse:') ||
+      (allowSlashFlags && /^\/s(?:$|:)/i.test(value)) ||
+      isUnixRecursiveFlag(value)
+    ) {
       recursive = true;
       continue;
     }
@@ -203,7 +288,7 @@ function isUnixOrPsRecursiveDelete(args) {
       if (i + 1 < args.length && !args[i + 1].value.startsWith('-')) i++;
       continue;
     }
-    if (value.startsWith('-')) continue;
+    if ((allowSlashFlags && /^\/[a-z](?:$|:)/i.test(value)) || value.startsWith('-')) continue;
     targets.push(value);
   }
   return recursive && targets.some((target) => !isSafeTempTarget(target));
@@ -216,23 +301,47 @@ function checkRecursiveDelete(tokens) {
       if (isCmdRecursiveDelete(tokens.slice(i + 1))) return true;
       continue;
     }
-    if (cmd === 'rm' || cmd === 'ri' || cmd === 'remove-item' || cmd === 'del' || cmd === 'erase') {
-      if (isUnixOrPsRecursiveDelete(tokens.slice(i + 1))) return true;
+    if (cmd === 'del' || cmd === 'erase') {
+      if (isUnixOrPsRecursiveDelete(tokens.slice(i + 1), true)) return true;
+      continue;
+    }
+    if (cmd === 'rm' || cmd === 'ri' || cmd === 'remove-item') {
+      if (isUnixOrPsRecursiveDelete(tokens.slice(i + 1), false)) return true;
     }
   }
   return false;
 }
 
-function evaluateSegment(rawSegment) {
+function evaluateSegment(rawSegment, depth) {
   const cleaned = stripInlineComment(rawSegment).trim();
   if (!cleaned) return null;
 
-  if (SQL_DESTRUCTIVE_RE.test(cleaned)) return 'sql-destructive-ddl';
+  if (depth < MAX_EVAL_DEPTH) {
+    for (const inner of extractSubshells(cleaned)) {
+      const rule = findDestructiveRule(inner, depth + 1);
+      if (rule) return rule;
+    }
+    if (cleaned.startsWith('(') && cleaned.endsWith(')')) {
+      const rule = findDestructiveRule(cleaned.slice(1, -1), depth + 1);
+      if (rule) return rule;
+    }
+  }
 
   const tokens = tokenizeSegment(cleaned);
   if (!tokens.length) return null;
 
+  if (depth < MAX_EVAL_DEPTH) {
+    for (const inner of extractShellWrapperCommands(tokens)) {
+      const rule = findDestructiveRule(inner, depth + 1);
+      if (rule) return rule;
+    }
+  }
+
+  const headCmd = tokens[0].value.replace(/^.*[\\/]/, '').toLowerCase();
   const git = findGitSubcommand(tokens);
+  const skipSqlCheck = TEXT_COMMANDS.has(headCmd) || (git && ['commit', 'tag', 'notes'].includes(git.subcommand));
+  if (!skipSqlCheck && SQL_DESTRUCTIVE_RE.test(cleaned)) return 'sql-destructive-ddl';
+
   if (git) {
     if (git.subcommand === 'push' && isGitForcePush(git.args)) return 'git-force-push';
     if (git.subcommand === 'reset' && git.args.some((t) => /^--hard$/i.test(t.value))) return 'git-reset-hard';
@@ -245,22 +354,26 @@ function evaluateSegment(rawSegment) {
   return null;
 }
 
+function findDestructiveRule(commandLine, depth) {
+  if (depth > MAX_EVAL_DEPTH || typeof commandLine !== 'string' || !commandLine.trim()) return null;
+  for (const segment of splitCommandSegments(commandLine)) {
+    const ruleName = evaluateSegment(segment, depth);
+    if (ruleName) return ruleName;
+  }
+  return null;
+}
+
 /**
  * Evaluates a command string and returns the Antigravity PreToolUse decision.
  * Returns {} for safe commands.
  */
 export function evaluateCommand(commandLine) {
-  if (typeof commandLine !== 'string' || !commandLine.trim()) return {};
-  for (const segment of splitCommandSegments(commandLine)) {
-    const ruleName = evaluateSegment(segment);
-    if (ruleName) {
-      return {
-        decision: 'force_ask',
-        reason: `Destructive command detected (${ruleName}). Confirm before executing.`,
-      };
-    }
-  }
-  return {};
+  const ruleName = findDestructiveRule(commandLine, 0);
+  if (!ruleName) return {};
+  return {
+    decision: 'force_ask',
+    reason: `Destructive command detected (${ruleName}). Confirm before executing.`,
+  };
 }
 
 // Execute stdin -> stdout CLI only when run directly (handles symlink/junction paths).

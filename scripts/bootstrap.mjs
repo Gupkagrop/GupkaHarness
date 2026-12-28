@@ -117,7 +117,11 @@ function backupFile(srcPath, label, backupRoot, backupState) {
 function planMcpRegistry(src, dest, opts, backupRoot, backupState, actions) {
   const geminiMcpPath = join(opts.geminiDir, 'mcp_config.json');
   if (!existsSync(dest) && existsSync(geminiMcpPath)) {
-    actions.push({ action: 'SEED', target: dest, note: 'preserve existing Gemini MCP' });
+    actions.push({
+      action: 'SEED',
+      target: dest,
+      note: 'preserve existing Gemini MCP (legacy serverUrl/@latest entries may be flagged by ssot-integrity.test.mjs)',
+    });
     if (opts.apply) {
       backupFile(geminiMcpPath, 'gemini/mcp_config.json', backupRoot, backupState);
       mkdirSync(dirname(dest), { recursive: true });
@@ -214,28 +218,37 @@ function mergeAntigravityHooks(opts, backupRoot, backupState, actions) {
 
 function runSyncPreflight(opts) {
   const starterSyncScript = join(starterAgentsDir, 'shared-mcp.mjs');
+  const installedSyncScript = join(opts.agentsDir, 'shared-mcp.mjs');
+  const useInstalledScript = !opts.force && existsSync(installedSyncScript);
+  const preflightScript = useInstalledScript ? installedSyncScript : starterSyncScript;
   const agentsMcpPath = join(opts.agentsDir, 'mcp_config.json');
   const geminiMcpPath = join(opts.geminiDir, 'mcp_config.json');
+  const needsStage = opts.force || (!existsSync(agentsMcpPath) && !existsSync(geminiMcpPath));
   let stagedDir = null;
   try {
     let checkAgentsDir = opts.agentsDir;
-    if (!existsSync(agentsMcpPath) && !existsSync(geminiMcpPath)) {
+    if (needsStage) {
       stagedDir = mkdtempSync(join(tmpdir(), 'gupka-preflight-'));
-      writeFileSync(join(stagedDir, 'mcp_config.json'), readFileSync(join(starterAgentsDir, 'mcp_config.json')));
+      const mcpSource = !existsSync(agentsMcpPath) && existsSync(geminiMcpPath)
+        ? geminiMcpPath
+        : join(starterAgentsDir, 'mcp_config.json');
+      writeFileSync(join(stagedDir, 'mcp_config.json'), readFileSync(mcpSource));
       writeFileSync(join(stagedDir, 'AGENTS.md'), readFileSync(join(starterAgentsDir, 'AGENTS.md')));
       checkAgentsDir = stagedDir;
     }
-    const res = spawnSync(process.execPath, [starterSyncScript, '--check', '--target', opts.target], {
+    const res = spawnSync(process.execPath, [preflightScript, '--check', '--target', opts.target], {
       env: {
         ...process.env,
         AGENTS_HOME: checkAgentsDir,
         GEMINI_CONFIG_DIR: opts.geminiDir,
         CODEX_HOME: opts.codexDir,
+        SHARED_MCP_LAUNCHER: installedSyncScript,
       },
       encoding: 'utf8',
     });
     const stdout = stagedDir && res.stdout ? res.stdout.replaceAll(stagedDir, opts.agentsDir) : (res.stdout || '');
-    return { status: res.status ?? 2, stdout, stderr: res.stderr || '' };
+    const stderr = stagedDir && res.stderr ? res.stderr.replaceAll(stagedDir, opts.agentsDir) : (res.stderr || '');
+    return { status: res.status ?? 2, stdout, stderr };
   } finally {
     if (stagedDir) rmSync(stagedDir, { recursive: true, force: true });
   }

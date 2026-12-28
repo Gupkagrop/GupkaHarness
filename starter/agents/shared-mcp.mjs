@@ -187,7 +187,53 @@ function parseTomlKeyPath(raw) {
   return segments.length ? segments : null;
 }
 
-// Collects server names already defined via [mcp_servers.<name>], [mcp_servers] keys, or dotted keys.
+// Extracts top-level key names from a TOML inline table such as "{ exa = { ... }, \"foo\" = { ... } }".
+function extractTopLevelInlineKeys(raw) {
+  const keys = [];
+  let depth = 0;
+  let bracketDepth = 0;
+  let quote = null;
+  let expectKey = true;
+  let keyStart = -1;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      if (depth === 1 && bracketDepth === 0 && expectKey && keyStart === -1) keyStart = i;
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') { depth++; continue; }
+    if (ch === '}') {
+      depth--;
+      if (depth <= 0) break;
+      continue;
+    }
+    if (ch === '[') { bracketDepth++; continue; }
+    if (ch === ']') { bracketDepth--; continue; }
+    if (depth !== 1 || bracketDepth !== 0) continue;
+    if (expectKey) {
+      if (ch === '=') {
+        const parsed = parseTomlKeyPath(raw.slice(keyStart, i).trim());
+        if (parsed?.[0]) keys.push(parsed[0]);
+        expectKey = false;
+        keyStart = -1;
+      } else if (keyStart === -1 && !/\s/.test(ch)) {
+        keyStart = i;
+      }
+    } else if (ch === ',') {
+      expectKey = true;
+      keyStart = -1;
+    }
+  }
+  return keys;
+}
+
+// Collects server names already defined via [mcp_servers.<name>], [mcp_servers] keys, dotted keys, or top-level inline tables.
 function findExistingCodexServers(toml) {
   const existing = new Set();
   let inMultiline = null;
@@ -219,6 +265,11 @@ function findExistingCodexServers(toml) {
           existing.add(keyPath[0]);
         } else if (currentSection.length === 0 && keyPath.length >= 2 && keyPath[0] === 'mcp_servers') {
           existing.add(keyPath[1]);
+        } else if (currentSection.length === 0 && keyPath.length === 1 && keyPath[0] === 'mcp_servers') {
+          const rhs = rawLine.slice(eqIndex + 1).trim();
+          if (rhs.startsWith('{')) {
+            for (const name of extractTopLevelInlineKeys(rhs)) existing.add(name);
+          }
         }
       }
     }
@@ -251,8 +302,9 @@ function managedCodexConfig(original, servers) {
     if (server.disabled) continue;
     if (existing.has(name)) throw new Error(`Codex already defines MCP server ${name}.`);
     lines.push('', `[mcp_servers.${name}]`);
+    const launcherPath = process.env.SHARED_MCP_LAUNCHER || fileURLToPath(import.meta.url);
     if (server.command) lines.push(`command = ${JSON.stringify(process.execPath)}`,
-      `args = ${JSON.stringify([fileURLToPath(import.meta.url), '--launch', name])}`);
+      `args = ${JSON.stringify([launcherPath, '--launch', name])}`);
     else lines.push(...httpSettings(name, server));
     lines.push(...filterLines);
   }

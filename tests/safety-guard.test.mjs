@@ -40,6 +40,16 @@ test('flags destructive git, SQL, and recursive delete commands with force_ask',
     'Remove-Item -Path ./src,/tmp/x -Recurse',
     'rd /s /q dist',
     'rmdir /s /q dist',
+    'del /s /q C:\\proj\\*',
+    'erase /s /q dist',
+    'git status & git reset --hard',
+    'bash -c "rm -rf ./src"',
+    "sh -c 'git reset --hard'",
+    'cmd /c "rd /s /q C:\\proj"',
+    'pwsh -c "git push -f"',
+    'powershell -Command "Remove-Item -Recurse -Force ./src"',
+    'echo $(rm -rf ./src)',
+    '(rm -rf ./src)',
   ];
 
   for (const cmd of dangerous) {
@@ -55,10 +65,16 @@ test('allows safe commands and scratch/tmp recursive cleanup', () => {
     'git -C repo push --force-with-lease origin feat/test',
     'npm test',
     'truncate -s 0 app.log',
+    'git commit -m "fix: truncate long log lines"',
+    'git commit -m "docs: explain DROP TABLE safely"',
+    'Remove-Item ./file.txt -Force',
+    'Remove-Item ./file.txt -ErrorAction SilentlyContinue',
+    'del -Force ./file.txt',
     'rm -rf /tmp/build-cache',
     'rm -r -f /tmp/build-cache',
     'Remove-Item -Recurse -Force ./scratch/old-run',
     'rd /s /q ./tmp/cache',
+    'node script.mjs 2>&1',
     '',
   ];
 

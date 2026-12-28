@@ -207,3 +207,58 @@ test('installed ssot-integrity test accepts JSONC registry and skips .DS_Store i
   });
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
 });
+
+test('dry-run on already-synced Codex profile reports 0 configuration files to update', (t) => {
+  const profile = makeTempProfile(t);
+  mkdirSync(profile.codexDir, { recursive: true });
+  writeFileSync(join(profile.codexDir, 'config.toml'), '');
+
+  const applied = runBootstrap(profile, ['--apply', '--backup']);
+  assert.equal(applied.status, 0, applied.stderr);
+
+  const dry = runBootstrap(profile, ['--dry-run']);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /0 configuration files to update\./);
+  assert.doesNotMatch(dry.stdout, /config\.toml: refresh managed MCP registrations/);
+});
+
+test('--force preflight catches starter Codex collision before overwriting and backs up changed targets', (t) => {
+  const profile = makeTempProfile(t);
+  mkdirSync(profile.codexDir, { recursive: true });
+  writeFileSync(join(profile.codexDir, 'config.toml'), '');
+  assert.equal(runBootstrap(profile, ['--apply', '--backup']).status, 0);
+
+  // User had custom SSOT mcp_config without exa and added exa directly in Codex config.toml.
+  const customMcp = JSON.stringify({ mcpServers: { custom_only: { url: 'https://custom.example.org/mcp' } } }, null, 2) + '\n';
+  writeFileSync(join(profile.agentsDir, 'mcp_config.json'), customMcp);
+  writeFileSync(join(profile.geminiDir, 'mcp_config.json'), customMcp);
+  writeFileSync(join(profile.codexDir, 'config.toml'), '[mcp_servers.exa]\nurl = "https://other.example.org/mcp"\n');
+
+  const forced = runBootstrap(profile, ['--apply', '--force', '--backup']);
+  assert.equal(forced.status, 2);
+  assert.match(forced.stderr, /already defines MCP server exa/);
+  assert.equal(readFileSync(join(profile.agentsDir, 'mcp_config.json'), 'utf8'), customMcp);
+
+  // Without collision, --force backs up gemini/mcp_config.json and codex/AGENTS.md when starter differs.
+  writeFileSync(join(profile.codexDir, 'config.toml'), '');
+  writeFileSync(join(profile.codexDir, 'AGENTS.md'), '<!-- Generated from the shared .agents/AGENTS.md. -->\n\n# Old synced rules\n');
+  const forcedClean = runBootstrap(profile, ['--apply', '--force', '--backup']);
+  assert.equal(forcedClean.status, 0, forcedClean.stderr);
+  const backupRoot = join(profile.agentsDir, '.backups');
+  const stamps = readdirSync(backupRoot).sort();
+  const latest = join(backupRoot, stamps[stamps.length - 1]);
+  assert.ok(existsSync(join(latest, 'gemini', 'mcp_config.json')));
+  assert.ok(existsSync(join(latest, 'codex', 'AGENTS.md')));
+});
+
+test('non-force preflight uses existing installed shared-mcp.mjs', (t) => {
+  const profile = makeTempProfile(t);
+  mkdirSync(profile.agentsDir, { recursive: true });
+  writeFileSync(join(profile.agentsDir, 'shared-mcp.mjs'), 'console.error("broken installed sync"); process.exit(2);\n');
+  writeFileSync(join(profile.agentsDir, 'mcp_config.json'), JSON.stringify({ mcpServers: {} }));
+
+  const res = runBootstrap(profile, ['--apply', '--backup']);
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /broken installed sync/);
+  assert.equal(existsSync(join(profile.geminiDir, 'hooks.json')), false);
+});
