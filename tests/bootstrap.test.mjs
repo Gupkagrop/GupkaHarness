@@ -29,6 +29,20 @@ function runBootstrap(profile, extraArgs = []) {
   ], { encoding: 'utf8' });
 }
 
+function runInstalledTests(profile, testFileNames) {
+  const env = {
+    ...process.env,
+    AGENTS_HOME: profile.agentsDir,
+    GEMINI_CONFIG_DIR: profile.geminiDir,
+    CODEX_HOME: profile.codexDir,
+  };
+  delete env.NODE_TEST_CONTEXT;
+  return spawnSync(process.execPath, [
+    '--test',
+    ...testFileNames.map((file) => join(profile.agentsDir, 'tests', file)),
+  ], { env, encoding: 'utf8' });
+}
+
 test('dry-run writes zero files to disk and shows resolved target + sync preview', (t) => {
   const profile = makeTempProfile(t);
   const res = runBootstrap(profile, ['--dry-run']);
@@ -60,20 +74,9 @@ test('apply installs Antigravity-only SSOT cleanly and passes installed tests', 
   assert.ok(!Object.hasOwn(hooks, 'hooks'));
 
   // Run the installed SSOT tests inside the temp profile.
-  const testRes = spawnSync(process.execPath, [
-    '--test',
-    join(profile.agentsDir, 'tests', 'ssot-integrity.test.mjs'),
-    join(profile.agentsDir, 'tests', 'safety-guard.test.mjs'),
-  ], {
-    env: {
-      ...process.env,
-      AGENTS_HOME: profile.agentsDir,
-      GEMINI_CONFIG_DIR: profile.geminiDir,
-      CODEX_HOME: profile.codexDir,
-    },
-    encoding: 'utf8',
-  });
+  const testRes = runInstalledTests(profile, ['ssot-integrity.test.mjs', 'safety-guard.test.mjs']);
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
+  assert.match(testRes.stdout, /pass\s+[1-9]/, 'Expected installed tests to actually execute');
 });
 
 test('preserves and backs up existing Gemini mcp_config.json when SSOT registry is missing', (t) => {
@@ -193,19 +196,9 @@ test('installed ssot-integrity test accepts JSONC registry and skips .DS_Store i
   );
   writeFileSync(join(profile.agentsDir, 'skills', '.DS_Store'), 'junk');
 
-  const testRes = spawnSync(process.execPath, [
-    '--test',
-    join(profile.agentsDir, 'tests', 'ssot-integrity.test.mjs'),
-  ], {
-    env: {
-      ...process.env,
-      AGENTS_HOME: profile.agentsDir,
-      GEMINI_CONFIG_DIR: profile.geminiDir,
-      CODEX_HOME: profile.codexDir,
-    },
-    encoding: 'utf8',
-  });
+  const testRes = runInstalledTests(profile, ['ssot-integrity.test.mjs']);
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
+  assert.match(testRes.stdout, /pass\s+[1-9]/, 'Expected installed ssot-integrity tests to actually execute');
 });
 
 test('dry-run on already-synced Codex profile reports 0 configuration files to update', (t) => {
@@ -261,4 +254,29 @@ test('non-force preflight uses existing installed shared-mcp.mjs', (t) => {
   assert.equal(res.status, 2);
   assert.match(res.stderr, /broken installed sync/);
   assert.equal(existsSync(join(profile.geminiDir, 'hooks.json')), false);
+});
+
+test('installed ssot-integrity test detects broken skill links and Antigravity plugin skill duplicates', (t) => {
+  const profile = makeTempProfile(t);
+  assert.equal(runBootstrap(profile, ['--apply', '--backup']).status, 0);
+
+  // 1. Broken relative .md link inside a skill must fail.
+  const brokenSkillDir = join(profile.agentsDir, 'skills', 'broken-link-skill');
+  mkdirSync(brokenSkillDir, { recursive: true });
+  writeFileSync(
+    join(brokenSkillDir, 'SKILL.md'),
+    '---\nname: broken-link-skill\ndescription: Test skill\n---\n\nSee [missing](missing.md).\n'
+  );
+  const brokenRes = runInstalledTests(profile, ['ssot-integrity.test.mjs']);
+  assert.notEqual(brokenRes.status, 0);
+  assert.match(brokenRes.stdout + brokenRes.stderr, /Broken relative Markdown link "missing\.md"/);
+  rmSync(brokenSkillDir, { recursive: true, force: true });
+
+  // 2. Global skill duplicating an Antigravity plugin skill must fail.
+  const pluginSkillDir = join(profile.geminiDir, 'plugins', 'demo-plugin', 'skills', 'handoff');
+  mkdirSync(pluginSkillDir, { recursive: true });
+  writeFileSync(join(pluginSkillDir, 'SKILL.md'), '---\nname: handoff\ndescription: Plugin copy\n---\n');
+  const dupRes = runInstalledTests(profile, ['ssot-integrity.test.mjs']);
+  assert.notEqual(dupRes.status, 0);
+  assert.match(dupRes.stdout + dupRes.stderr, /Global SSOT skill "handoff" duplicates Antigravity plugin "demo-plugin"/);
 });

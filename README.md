@@ -6,6 +6,7 @@
 
 [English](README.md) · [Русский](README.ru.md)
 
+[![CI](https://github.com/Gupkagrop/GupkaHarness/actions/workflows/ci.yml/badge.svg)](https://github.com/Gupkagrop/GupkaHarness/actions/workflows/ci.yml)
 [![Node.js >=22.1](https://img.shields.io/badge/Node.js-%3E%3D22.1-339933?logo=node.js&logoColor=white)](package.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-blue)](package.json)
 [![Cross-Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-4B5563)](docs/manual-setup.md)

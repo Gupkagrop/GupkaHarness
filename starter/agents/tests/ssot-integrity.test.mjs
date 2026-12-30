@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 const home = homedir();
@@ -97,5 +97,50 @@ test('Antigravity hooks.json uses top-level named keys when present', () => {
   assert.ok(!Object.hasOwn(hooks, 'hooks'), 'Antigravity hooks.json must NOT wrap entries inside top-level "hooks"');
   if (Object.hasOwn(hooks, 'destructive-command-guard')) {
     assert.equal(hooks['destructive-command-guard']?.enabled, true, 'destructive-command-guard must be enabled');
+  }
+});
+
+test('SSOT skills have valid relative Markdown links and do not duplicate Antigravity plugin skills', () => {
+  const skillsDir = join(agentsDir, 'skills');
+  if (!existsSync(skillsDir)) return;
+
+  const globalSkills = readdirSync(skillsDir).filter((name) => {
+    const stat = lstatSync(join(skillsDir, name));
+    return stat.isDirectory() && !stat.isSymbolicLink();
+  });
+
+  // Verify relative .md links outside fenced code blocks in every SKILL.md.
+  const linkRegex = /\[[^\]]+\]\(([^)#\s]+)(?:#[^)]+)?\)/g;
+  for (const name of globalSkills) {
+    const skillFile = join(skillsDir, name, 'SKILL.md');
+    const stripped = readFileSync(skillFile, 'utf8').replace(/```[\s\S]*?```/g, '');
+    for (const match of stripped.matchAll(linkRegex)) {
+      const target = match[1];
+      if (!target.endsWith('.md')) continue;
+      if (/^(?:https?:|mailto:|file:)/i.test(target) || /[<>{}]/.test(target)) continue;
+      const resolved = resolve(dirname(skillFile), target);
+      assert.ok(existsSync(resolved), `Broken relative Markdown link "${target}" in ${skillFile}`);
+    }
+  }
+
+  // Ensure global SSOT skills do not duplicate installed Antigravity plugin skills.
+  const pluginsDir = join(geminiConfigDir, 'plugins');
+  if (!existsSync(pluginsDir)) return;
+
+  const pluginSkills = new Map();
+  for (const plugin of readdirSync(pluginsDir, { withFileTypes: true })) {
+    if (!plugin.isDirectory()) continue;
+    const nestedSkills = join(pluginsDir, plugin.name, 'skills');
+    if (!existsSync(nestedSkills)) continue;
+    for (const entry of readdirSync(nestedSkills, { withFileTypes: true })) {
+      if (entry.isDirectory()) pluginSkills.set(entry.name, plugin.name);
+    }
+  }
+
+  for (const name of globalSkills) {
+    assert.ok(
+      !pluginSkills.has(name),
+      `Global SSOT skill "${name}" duplicates Antigravity plugin "${pluginSkills.get(name)}" skill`
+    );
   }
 });
