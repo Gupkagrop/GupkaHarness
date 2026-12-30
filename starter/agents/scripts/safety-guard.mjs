@@ -2,16 +2,13 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const GIT_GLOBAL_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env']);
-const RM_VALUE_FLAGS = new Set(['-erroraction', '-ea', '-confirm', '-whatif', '-filter', '-include', '-exclude', '-outvariable', '-ov']);
-const RM_PATH_FLAGS = new Set(['-path', '-literalpath']);
-const SAFE_TEMP_SEGMENTS = new Set(['scratch', 'tmp', 'temp']);
 const SQL_DESTRUCTIVE_RE = /\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE\s+(?:TABLE\s+)?(?![-\s])["`[\]A-Za-z_])/i;
 const SHELL_POSIX_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'dash']);
 const SHELL_PS_WRAPPERS = new Set(['pwsh', 'pwsh.exe', 'powershell', 'powershell.exe']);
 const TEXT_COMMANDS = new Set(['echo', 'printf', 'write-output', 'write-host']);
 const MAX_EVAL_DEPTH = 3;
 
-// Splits a command line on ;, &&, ||, newline, single |, and single & (excluding 2>&1) while preserving quotes.
+// Splits a command by ;, &&, ||, newlines, single |, and single & (excluding 2>&1) while respecting quotes.
 function splitCommandSegments(cmd) {
   const segments = [];
   let current = '';
@@ -56,7 +53,7 @@ function splitCommandSegments(cmd) {
   return segments;
 }
 
-// Removes unquoted inline # comments so words like "# tmp" never whitelist targets.
+// Strips inline # comments outside quotes.
 function stripInlineComment(segment) {
   let quote = null;
   for (let i = 0; i < segment.length; i++) {
@@ -74,7 +71,7 @@ function stripInlineComment(segment) {
   return segment;
 }
 
-// Tokenizes a command segment into { value, quoted } entries, splitting unquoted commas for PowerShell lists.
+// Tokenizes a segment while respecting quotes and backslash escapes.
 function tokenizeSegment(segment) {
   const tokens = [];
   let current = '';
@@ -98,7 +95,7 @@ function tokenizeSegment(segment) {
       hadQuote = true;
       continue;
     }
-    if (/\s/.test(ch) || ch === ',') {
+    if (/\s/.test(ch)) {
       flush();
       continue;
     }
@@ -108,7 +105,7 @@ function tokenizeSegment(segment) {
   return tokens;
 }
 
-// Extracts balanced $(...) command substitutions outside single quotes.
+// Extracts balanced $(...) subshells outside single quotes.
 function extractSubshells(segment) {
   const found = [];
   let quote = null;
@@ -142,7 +139,7 @@ function extractSubshells(segment) {
   return found;
 }
 
-// Extracts inner command payloads passed to bash/sh/cmd/pwsh/powershell wrappers.
+// Extracts nested commands passed through bash/sh/cmd/pwsh/powershell wrappers.
 function extractShellWrapperCommands(tokens) {
   const payloads = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -203,11 +200,6 @@ function hasShortFlag(token, letter) {
   return token.toLowerCase().includes(letter);
 }
 
-// Restricts single-dash recursive flags so PowerShell named params like -Force/-ErrorAction never match.
-function isUnixRecursiveFlag(token) {
-  return /^-[rRfivdI]+$/.test(token) && /[rR]/.test(token);
-}
-
 function isGitForcePush(args) {
   let afterDoubleDash = false;
   for (const { value } of args) {
@@ -222,92 +214,6 @@ function isGitForcePush(args) {
     if (/^--force-with-lease(?:=.*)?$/i.test(value)) continue;
     if (/^--force$/i.test(value) || hasShortFlag(value, 'f')) return true;
     if (/^\+.+/.test(value)) return true;
-  }
-  return false;
-}
-
-// Checks whether a single target path points inside a scratch/tmp/temp directory with no traversal.
-function isSafeTempTarget(rawTarget) {
-  const target = rawTarget.trim();
-  if (!target || target === '~' || target === '/' || target === '\\' || target === '.' || target === '..') {
-    return false;
-  }
-  const segments = target.split(/[\\/]+/).filter(Boolean);
-  if (segments.includes('..')) return false;
-  return segments.some((seg) => SAFE_TEMP_SEGMENTS.has(seg.toLowerCase()));
-}
-
-function isCmdRecursiveDelete(args) {
-  let recursive = false;
-  const targets = [];
-  for (const { value } of args) {
-    if (/^\/s(?:$|:)/i.test(value) || isUnixRecursiveFlag(value) || /^--recursive$/i.test(value)) {
-      recursive = true;
-      continue;
-    }
-    if (/^\/[a-z](?:$|:)/i.test(value) || value.startsWith('-')) continue;
-    targets.push(value);
-  }
-  return recursive && targets.some((target) => !isSafeTempTarget(target));
-}
-
-function isUnixOrPsRecursiveDelete(args, allowSlashFlags = false) {
-  let recursive = false;
-  let afterDoubleDash = false;
-  const targets = [];
-  for (let i = 0; i < args.length; i++) {
-    const value = args[i].value;
-    if (afterDoubleDash) {
-      targets.push(value);
-      continue;
-    }
-    if (value === '--') {
-      afterDoubleDash = true;
-      continue;
-    }
-    const lower = value.toLowerCase();
-    if (
-      lower === '--recursive' ||
-      lower === '-recurse' ||
-      lower.startsWith('-recurse:') ||
-      (allowSlashFlags && /^\/s(?:$|:)/i.test(value)) ||
-      isUnixRecursiveFlag(value)
-    ) {
-      recursive = true;
-      continue;
-    }
-    if (RM_PATH_FLAGS.has(lower)) {
-      if (i + 1 < args.length) targets.push(args[++i].value);
-      continue;
-    }
-    if (lower.startsWith('-path:') || lower.startsWith('-literalpath:')) {
-      targets.push(value.slice(value.indexOf(':') + 1));
-      continue;
-    }
-    if (RM_VALUE_FLAGS.has(lower)) {
-      if (i + 1 < args.length && !args[i + 1].value.startsWith('-')) i++;
-      continue;
-    }
-    if ((allowSlashFlags && /^\/[a-z](?:$|:)/i.test(value)) || value.startsWith('-')) continue;
-    targets.push(value);
-  }
-  return recursive && targets.some((target) => !isSafeTempTarget(target));
-}
-
-function checkRecursiveDelete(tokens) {
-  for (let i = 0; i < tokens.length; i++) {
-    const cmd = tokens[i].value.replace(/^.*[\\/]/, '').toLowerCase();
-    if (cmd === 'rd' || cmd === 'rmdir') {
-      if (isCmdRecursiveDelete(tokens.slice(i + 1))) return true;
-      continue;
-    }
-    if (cmd === 'del' || cmd === 'erase') {
-      if (isUnixOrPsRecursiveDelete(tokens.slice(i + 1), true)) return true;
-      continue;
-    }
-    if (cmd === 'rm' || cmd === 'ri' || cmd === 'remove-item') {
-      if (isUnixOrPsRecursiveDelete(tokens.slice(i + 1), false)) return true;
-    }
   }
   return false;
 }
@@ -350,7 +256,6 @@ function evaluateSegment(rawSegment, depth) {
     }
   }
 
-  if (checkRecursiveDelete(tokens)) return 'recursive-delete';
   return null;
 }
 
@@ -364,8 +269,8 @@ function findDestructiveRule(commandLine, depth) {
 }
 
 /**
- * Evaluates a command string and returns the Antigravity PreToolUse decision.
- * Returns {} for safe commands.
+ * Evaluates a shell command string and returns an Antigravity PreToolUse decision.
+ * Prompts only for irreversible git operations and destructive SQL DDL.
  */
 export function evaluateCommand(commandLine) {
   const ruleName = findDestructiveRule(commandLine, 0);
@@ -376,7 +281,7 @@ export function evaluateCommand(commandLine) {
   };
 }
 
-// Execute stdin -> stdout CLI only when run directly (handles symlink/junction paths).
+// Runs as a stdin -> stdout CLI hook (resolving symlinks and Windows junctions).
 function isDirectCliRun() {
   if (!process.argv[1]) return false;
   try {
@@ -398,7 +303,8 @@ function runCli() {
     const result = evaluateCommand(commandLine);
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch {
-    // Per Antigravity PreToolUse docs, safety gates must exit 0 with an explicit gate decision rather than failing open silently.
+    // Per Antigravity PreToolUse docs, safety gates should exit 0 with an explicit
+    // confirmation decision on parse errors instead of silently failing open.
     process.stdout.write(
       `${JSON.stringify({
         decision: 'force_ask',

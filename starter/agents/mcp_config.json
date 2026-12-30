@@ -7,6 +7,16 @@
         "3.12",
         "basic-memory==1.1.0",
         "mcp"
+      ],
+      "enabledTools": [
+        "bm_read",
+        "bm_write",
+        "bm_edit",
+        "bm_delete",
+        "bm_search",
+        "bm_context",
+        "bm_recent",
+        "bm_list"
       ]
     },
     "chrome-devtools": {
@@ -19,25 +29,19 @@
         "--no-performance-crux"
       ]
     },
-    "exa": {
-      "url": "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa,get_code_context_exa"
+    "fetch": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        "3.12",
+        "mcp-server-fetch==2026.12.25"
+      ]
     },
     "deepwiki": {
       "url": "https://mcp.deepwiki.com/mcp"
     },
     "microsoft-learn": {
       "url": "https://learn.microsoft.com/api/mcp"
-    },
-    "screenrove": {
-      "url": "https://screenrove.com/mcp",
-      "enabledTools": [
-        "search_screens",
-        "get_design",
-        "get_screen_image",
-        "get_flow",
-        "search_motion",
-        "check_my_ui"
-      ]
     }
   }
 }

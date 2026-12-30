@@ -54,7 +54,7 @@ Borrowed from control theory and Thoughtworks' *Harness Engineering* analyses:
 Every token loaded at session start competes for attention and is billed repeatedly across turns:
 
 - **Strict rule budgets:** Keep global `AGENTS.md <= 80` lines and `GEMINI.md <= 30` lines. Move situational playbooks into `model_decision` rules or lazy-loaded `SKILL.md` files.
-- **Lean MCP prefix:** Prefer official CLIs (`gh`, `docker`, `psql`) over permanent MCP schemas. Trim large remote MCP servers with `enabledTools` allowlists (e.g., `screenrove` exposes 29+ tools; GupkaHarness enables 6 core tools).
+- **Lean MCP prefix:** Prefer official CLIs (`gh`, `docker`, `psql`) over permanent MCP schemas. Trim large MCP servers with `enabledTools` allowlists (e.g., `basic-memory` exposes 16 tools; GupkaHarness enables 8 core tools).
 - **Avoid premature compaction:** Resetting via a **New Conversation** plus disk state (`TASK.md`, optional `.agent/CONTINUITY.md`) at phase boundaries preserves signal better than running `/compact` at 40–50%. Reserve targeted `/compact <focus>` for 70–80% context usage when a subtask cannot be split.
 
 ## 5. Generator vs. Evaluator & Build to Delete

@@ -25,7 +25,7 @@ Universal skill for deploying a lean project-level harness (`AGENTS.md`, `TASK.m
    - Ensure `.antigravityignore` (from `.antigravityignore.template`), `.repomixignore` (from `.repomixignore.template`), and `.env.example` exist when applicable.
 4. **Deterministic Sensors**:
    - Verify at least one fast local test runner and linter/typechecker for the chosen toolchain work end-to-end; for migrations, parsers, or API refactors, include golden-fixture / differential replay checks against real inputs.
-   - Keep project-specific MCPs/skills local (`.agents/plugins/`, `.agents/skills/`) rather than polluting the global prefix.
+   - Keep project-specific MCPs/skills local (`.agents/mcp_config.json`, `.agents/skills/`, or `.agents/plugins/` when bundling companion skills/rules/hooks) rather than polluting the global prefix.
    - Prefer custom lint/boundary rules whose error messages include remediation instructions for agents.
    - For optional post-edit hooks, substitute the repository's verified fast lint/typecheck command into `hooks.antigravity.template.json` -> `.agents/hooks.json` (set `"enabled": true` only after verifying the command) or `hooks.codex.template.json` -> `.codex/hooks.json`. Skip hooks if no fast verified command exists.
 

@@ -9,7 +9,7 @@ import { evaluateCommand } from '../scripts/safety-guard.mjs';
 
 const guardPath = fileURLToPath(new URL('../scripts/safety-guard.mjs', import.meta.url));
 
-test('flags destructive git, SQL, and recursive delete commands with force_ask', () => {
+test('flags destructive git and SQL commands with force_ask', () => {
   const dangerous = [
     'git push --force origin main',
     'git push -f',
@@ -25,31 +25,14 @@ test('flags destructive git, SQL, and recursive delete commands with force_ask',
     'psql -c "DROP TABLE users;"',
     'TRUNCATE TABLE sessions;',
     'TRUNCATE sessions',
-    'rm -rf ./src',
-    'rm -r -f ./src',
-    'rm --recursive --force ./src',
-    'rm -rf /tmp/x; rm -rf ./src',
-    'rm -rf ./src /tmp/x',
-    'rm -rf /tmp ~',
-    'rm -rf "/tmp/temp files/../project"',
-    'rm -Recurse -Force ./dist',
-    'ri -r ./dist',
-    'Remove-Item -Recurse -Force ./dist',
-    'Remove-Item ./dist -r',
-    'Remove-Item -Recurse -Force C:/proj # tmp',
-    'Remove-Item -Path ./src,/tmp/x -Recurse',
-    'rd /s /q dist',
-    'rmdir /s /q dist',
-    'del /s /q C:\\proj\\*',
-    'erase /s /q dist',
     'git status & git reset --hard',
-    'bash -c "rm -rf ./src"',
+    'bash -c "git clean -fd"',
     "sh -c 'git reset --hard'",
-    'cmd /c "rd /s /q C:\\proj"',
+    'cmd /c "git reset --hard"',
     'pwsh -c "git push -f"',
-    'powershell -Command "Remove-Item -Recurse -Force ./src"',
-    'echo $(rm -rf ./src)',
-    '(rm -rf ./src)',
+    'powershell -Command "git reset --hard HEAD"',
+    'echo $(git reset --hard)',
+    '(git push --force)',
   ];
 
   for (const cmd of dangerous) {
@@ -58,7 +41,7 @@ test('flags destructive git, SQL, and recursive delete commands with force_ask',
   }
 });
 
-test('allows safe commands and scratch/tmp recursive cleanup', () => {
+test('allows safe commands and routine file/directory deletions without friction', () => {
   const safe = [
     'git status',
     'git push --force-with-lease origin feat/test',
@@ -68,12 +51,10 @@ test('allows safe commands and scratch/tmp recursive cleanup', () => {
     'git commit -m "fix: truncate long log lines"',
     'git commit -m "docs: explain DROP TABLE safely"',
     'Remove-Item ./file.txt -Force',
-    'Remove-Item ./file.txt -ErrorAction SilentlyContinue',
-    'del -Force ./file.txt',
-    'rm -rf /tmp/build-cache',
-    'rm -r -f /tmp/build-cache',
-    'Remove-Item -Recurse -Force ./scratch/old-run',
-    'rd /s /q ./tmp/cache',
+    'Remove-Item -Recurse -Force ./dist',
+    'rm -rf ./dist',
+    'rm -rf ./node_modules',
+    'rd /s /q dist',
     'node script.mjs 2>&1',
     '',
   ];
@@ -105,7 +86,7 @@ test('CLI handles valid PreToolUse payloads, symlink/junction paths, and fails s
   symlinkSync(scriptsDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
   const linkedGuard = join(linkDir, 'safety-guard.mjs');
   const throughLink = spawnSync(process.execPath, [linkedGuard], {
-    input: JSON.stringify({ toolCall: { args: { CommandLine: 'rm -rf ./src' } } }),
+    input: JSON.stringify({ toolCall: { args: { CommandLine: 'git reset --hard' } } }),
     encoding: 'utf8',
   });
   assert.equal(throughLink.status, 0);

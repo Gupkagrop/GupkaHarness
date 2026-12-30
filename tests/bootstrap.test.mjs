@@ -157,7 +157,8 @@ test('apply auto-syncs Codex when ~/.codex/config.toml exists and preserves cust
   const updatedToml = readFileSync(join(profile.codexDir, 'config.toml'), 'utf8');
   assert.ok(updatedToml.startsWith(customToml));
   assert.match(updatedToml, /# BEGIN shared Antigravity MCP/);
-  assert.match(updatedToml, /\[mcp_servers\.exa\]/);
+  assert.match(updatedToml, /\[mcp_servers\.deepwiki\]/);
+  assert.match(updatedToml, /\[mcp_servers\.fetch\]/);
   assert.ok(existsSync(join(profile.codexDir, 'AGENTS.md')));
 });
 
@@ -221,15 +222,15 @@ test('--force preflight catches starter Codex collision before overwriting and b
   writeFileSync(join(profile.codexDir, 'config.toml'), '');
   assert.equal(runBootstrap(profile, ['--apply', '--backup']).status, 0);
 
-  // User had custom SSOT mcp_config without exa and added exa directly in Codex config.toml.
+  // User had custom SSOT mcp_config without deepwiki and added deepwiki directly in Codex config.toml.
   const customMcp = JSON.stringify({ mcpServers: { custom_only: { url: 'https://custom.example.org/mcp' } } }, null, 2) + '\n';
   writeFileSync(join(profile.agentsDir, 'mcp_config.json'), customMcp);
   writeFileSync(join(profile.geminiDir, 'mcp_config.json'), customMcp);
-  writeFileSync(join(profile.codexDir, 'config.toml'), '[mcp_servers.exa]\nurl = "https://other.example.org/mcp"\n');
+  writeFileSync(join(profile.codexDir, 'config.toml'), '[mcp_servers.deepwiki]\nurl = "https://other.example.org/mcp"\n');
 
   const forced = runBootstrap(profile, ['--apply', '--force', '--backup']);
   assert.equal(forced.status, 2);
-  assert.match(forced.stderr, /already defines MCP server exa/);
+  assert.match(forced.stderr, /already defines MCP server deepwiki/);
   assert.equal(readFileSync(join(profile.agentsDir, 'mcp_config.json'), 'utf8'), customMcp);
 
   // Without collision, --force backs up gemini/mcp_config.json and codex/AGENTS.md when starter differs.

@@ -47,7 +47,7 @@ flowchart LR
 
 - **Zero drift:** Edit `~/.agents/AGENTS.md` or `~/.agents/mcp_config.json` once, run `shared-mcp.mjs --apply`.
 - **Lean context prefix:** Strict line budgets (`AGENTS.md <= 80` lines, `GEMINI.md <= 30` lines), lazy-loaded `SKILL.md` skills, and MCP tool allowlists keep KV caches warm and token spend low.
-- **Deterministic safety:** Mechanical `PreToolUse` hook (`safety-guard.mjs`) forces confirmation on destructive commands (`git push --force`, `git reset --hard`, `DROP`/`TRUNCATE`, recursive deletes outside temp folders).
+- **Deterministic safety:** Mechanical `PreToolUse` hook (`safety-guard.mjs`) forces confirmation on irreversible commands (`git push --force`, `git reset --hard`, `git clean -f`, `DROP`/`TRUNCATE`) without adding friction to routine edits or local cleanups.
 - **Language-agnostic:** Prescribes zero default programming languages — adapts cleanly to any stack.
 
 ---
@@ -57,9 +57,9 @@ flowchart LR
 | Layer | Component | Purpose |
 |---|---|---|
 | **Core SSOT** | `starter/agents/AGENTS.md` | Lean global rules (`<= 80` lines): Guides + Sensors, Ratchet, Build to Delete, context hygiene |
-| **MCP Registry** | `starter/agents/mcp_config.json` | 6 free keyless MCPs with pinned versions (`basic-memory`, `chrome-devtools`, `exa`, `deepwiki`, `microsoft-learn`, `screenrove` trimmed to 6 tools) |
+| **MCP Registry** | `starter/agents/mcp_config.json` | 5 genuinely free keyless MCPs with pinned versions (`basic-memory` trimmed to 8 tools, `chrome-devtools`, `fetch`, `deepwiki`, `microsoft-learn`) |
 | **Sync Engine** | `starter/agents/shared-mcp.mjs` | Zero-deps atomic syncer for Antigravity and Codex (`--target auto\|antigravity\|codex\|all`, rollback on error) |
-| **Safety Hook** | `starter/agents/scripts/safety-guard.mjs` | Cross-platform Antigravity `PreToolUse` guard (fail-open `{}`) |
+| **Safety Hook** | `starter/agents/scripts/safety-guard.mjs` | Cross-platform Antigravity `PreToolUse` guard (low-friction git/SQL guard, fail-safe `force_ask` on parse error) |
 | **5 Bundled Skills** | `starter/agents/skills/` | `project-harness-init`, `pre-commit-verify`, `harness-ratchet`, `handoff`, `find-skills` |
 | **8 Templates** | `starter/agents/templates/` | `AGENTS.md`, `TASK.md`, `CONTINUITY.md`, `.gitignore`, `.antigravityignore`, `.repomixignore`, hook templates |
 | **Memory Policy** | `starter/agents/memory/INDEX.md` | Strict SSOT-first `basic-memory` indexing policy (`<ProjectName>-<Purpose>` for rare project notes) |

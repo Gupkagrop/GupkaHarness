@@ -18,7 +18,7 @@ trigger: always_on
 
 ## 3. Execution, Guides + Sensors & Ratchet
 - **Autonomous Execution:** Proceed without asking on routine non-destructive work (read, search, edit, build, lint, test, scratch scripts).
-- **Confirmation Gate:** Ask explicitly before irreversible actions (`DROP`/`TRUNCATE`, `git push --force`, `git reset --hard`, recursive deletes outside temp/scratch folders, removing cloud infra).
+- **Confirmation Gate:** Ask explicitly before irreversible actions (`DROP`/`TRUNCATE`, `git push --force`, `git reset --hard`, `git clean -f`, removing cloud infra, pushing to remote repos when not requested).
 - **Hard Boundaries:** Never modify OS system files/dirs; get approval before adding major frameworks; read unfamiliar docs and target files before editing.
 - **Deterministic Sensors:** Never self-assess ("looks right") and NEVER weaken or delete failing test assertions to force a pass. Verify via deterministic sensors (targeted tests -> typecheck -> lint -> build -> live checks).
 - **Ratchet Principle:** When an agent repeats a mistake or hits a non-obvious pitfall, fix the harness (linter rule, regression test, `hooks.json`, concise `AGENTS.md` line, or `~/.agents/memory/`), not just the symptom (`harness-ratchet` skill).

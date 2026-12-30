@@ -109,6 +109,11 @@ test('SSOT mcp_config.json uses canonical url fields and pinned versions', () =>
     for (const arg of args) {
       assert.doesNotMatch(String(arg), /@latest\b/i, `MCP "${name}" must pin an exact version instead of @latest`);
     }
+    if (spec.command === 'uvx') {
+      const pyIdx = args.indexOf('--python');
+      assert.ok(pyIdx !== -1 && args[pyIdx + 1] === '3.12', `uvx MCP "${name}" must pin --python 3.12`);
+      assert.ok(args.some((arg) => /==\d/.test(String(arg))), `uvx MCP "${name}" must pin an exact package version (pkg==x.y.z)`);
+    }
   }
 });
 

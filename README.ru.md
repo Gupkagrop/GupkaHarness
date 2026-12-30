@@ -47,7 +47,7 @@ flowchart LR
 
 - **Ноль дрейфа:** меняешь `~/.agents/AGENTS.md` или `~/.agents/mcp_config.json` один раз и запускаешь `shared-mcp.mjs --apply`.
 - **Экономия контекста и KV-кэша:** строгие лимиты (`AGENTS.md <= 80` строк, `GEMINI.md <= 30` строк), ленивые `SKILL.md` и фильтрация инструментов MCP (`enabledTools`).
-- **Механическая безопасность:** `PreToolUse`-хук (`safety-guard.mjs`) перехватывает опасные команды (`git push --force`, `git reset --hard`, `DROP`/`TRUNCATE`, рекурсивное удаление вне временных папок) и запрашивает подтверждение.
+- **Механическая безопасность без лишнего трения:** `PreToolUse`-хук (`safety-guard.mjs`) запрашивает подтверждение только для необратимых команд (`git push --force`, `git reset --hard`, `git clean -f`, `DROP`/`TRUNCATE`), не мешая обычной работе и очистке локальных папок.
 - **Без привязки к языкам:** никаких жёстких списков языков программирования — подходит под любой стек.
 
 ---
@@ -57,9 +57,9 @@ flowchart LR
 | Слой | Компонент | Назначение |
 |---|---|---|
 | **Ядро SSOT** | `starter/agents/AGENTS.md` | Компактные общие правила (`<= 80` строк): Guides + Sensors, Ratchet, Build to Delete, гигиена контекста |
-| **Реестр MCP** | `starter/agents/mcp_config.json` | 6 бесплатных keyless MCP с закреплёнными версиями (`basic-memory`, `chrome-devtools`, `exa`, `deepwiki`, `microsoft-learn`, `screenrove` — 6 тулов) |
+| **Реестр MCP** | `starter/agents/mcp_config.json` | 5 полностью бесплатных keyless MCP с закреплёнными версиями (`basic-memory` — 8 тулов, `chrome-devtools`, `fetch`, `deepwiki`, `microsoft-learn`) |
 | **Синхронизатор** | `starter/agents/shared-mcp.mjs` | Zero-deps атомарный sync для Antigravity и Codex (`--target auto\|antigravity\|codex\|all`, откат при ошибке) |
-| **Хук безопасности** | `starter/agents/scripts/safety-guard.mjs` | Кроссплатформенный `PreToolUse`-охранник для Antigravity (fail-open `{}`) |
+| **Хук безопасности** | `starter/agents/scripts/safety-guard.mjs` | Кроссплатформенный `PreToolUse`-охранник для Antigravity (git/SQL-защита без перегибов, fail-safe `force_ask` при ошибке парсинга) |
 | **5 скилов** | `starter/agents/skills/` | `project-harness-init`, `pre-commit-verify`, `harness-ratchet`, `handoff`, `find-skills` |
 | **8 шаблонов** | `starter/agents/templates/` | `AGENTS.md`, `TASK.md`, `CONTINUITY.md`, `.gitignore`, `.antigravityignore`, `.repomixignore`, шаблоны хуков |
 | **Политика памяти** | `starter/agents/memory/INDEX.md` | Строгий регламент `basic-memory`: по умолчанию только SSOT (`<ProjectName>-<Purpose>` для редких проектных заметок) |
