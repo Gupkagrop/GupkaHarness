@@ -398,8 +398,13 @@ function runCli() {
     const result = evaluateCommand(commandLine);
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch {
-    // Fail open on malformed stdin per Antigravity hook contract.
-    process.stdout.write('{}\n');
+    // Per Antigravity PreToolUse docs, safety gates must exit 0 with an explicit gate decision rather than failing open silently.
+    process.stdout.write(
+      `${JSON.stringify({
+        decision: 'force_ask',
+        reason: 'Safety guard failed to parse hook payload; confirm command before executing.',
+      })}\n`
+    );
   }
 }
 

@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -72,6 +72,20 @@ function makeBackupRoot(agentsDir) {
 
 function toForwardSlashes(p) {
   return p.replace(/\\/g, '/');
+}
+
+// Resolves symlinks on the nearest existing ancestor so launcher paths match Node's import.meta.url on macOS (/var -> /private/var).
+function resolveRealPath(targetPath) {
+  const abs = resolve(targetPath);
+  const trailing = [];
+  let current = abs;
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) return abs;
+    trailing.unshift(basename(current));
+    current = parent;
+  }
+  return join(realpathSync(current), ...trailing);
 }
 
 function resolveTargets(opts) {
@@ -236,14 +250,17 @@ function runSyncPreflight(opts) {
       writeFileSync(join(stagedDir, 'AGENTS.md'), readFileSync(join(starterAgentsDir, 'AGENTS.md')));
       checkAgentsDir = stagedDir;
     }
+    const env = {
+      ...process.env,
+      AGENTS_HOME: checkAgentsDir,
+      GEMINI_CONFIG_DIR: opts.geminiDir,
+      CODEX_HOME: opts.codexDir,
+    };
+    if (!useInstalledScript) {
+      env.SHARED_MCP_LAUNCHER = resolveRealPath(installedSyncScript);
+    }
     const res = spawnSync(process.execPath, [preflightScript, '--check', '--target', opts.target], {
-      env: {
-        ...process.env,
-        AGENTS_HOME: checkAgentsDir,
-        GEMINI_CONFIG_DIR: opts.geminiDir,
-        CODEX_HOME: opts.codexDir,
-        SHARED_MCP_LAUNCHER: installedSyncScript,
-      },
+      env,
       encoding: 'utf8',
     });
     const stdout = stagedDir && res.stdout ? res.stdout.replaceAll(stagedDir, opts.agentsDir) : (res.stdout || '');

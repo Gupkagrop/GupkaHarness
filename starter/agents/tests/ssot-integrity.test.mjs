@@ -44,10 +44,33 @@ test('all SSOT skills are real UTF-8 directories with valid frontmatter', () => 
     const raw = readFileSync(skillFile, 'utf8');
     assert.ok(!raw.startsWith('\uFEFF'), `${skillFile} must be UTF-8 without BOM`);
 
-    const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
     assert.ok(fm, `${skillFile} is missing YAML frontmatter`);
     assert.match(fm[1], new RegExp(`^name:\\s*["']?${name}["']?\\s*$`, 'm'), `${skillFile} frontmatter name must match folder "${name}"`);
     assert.match(fm[1], /^description:/m, `${skillFile} frontmatter must define description`);
+
+    // Enforce Agent Skills + Antigravity bounds: name <= 64, description <= 1024, body <= 500 lines and <= 24,000 bytes.
+    assert.ok(name.length <= 64, `${skillFile}: skill name "${name}" exceeds 64 chars (${name.length}); shorten the folder/name.`);
+    const descBlock = fm[1].match(/^description:\s*([>|][-+]?)\s*\r?\n((?:[ \t]+.*\r?\n?)+)/m);
+    const descLine = fm[1].match(/^description:\s*(.+)$/m);
+    const description = descBlock
+      ? descBlock[2].split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join(' ')
+      : (descLine ? descLine[1].trim().replace(/^["']|["']$/g, '') : '');
+    assert.ok(
+      description.length > 0 && description.length <= 1024,
+      `${skillFile}: description length is ${description.length} chars (allowed 1..1024; verbose descriptions are evicted first from the 20K token customization budget).`
+    );
+    const body = fm[2];
+    const bodyBytes = Buffer.byteLength(body, 'utf8');
+    const bodyLines = body.trimEnd() ? body.trimEnd().split(/\r?\n/).length : 0;
+    assert.ok(
+      bodyBytes <= 24000,
+      `${skillFile}: Markdown body is ${bodyBytes} bytes (Antigravity preloaded limit <= 24,000 bytes; move deep details into references/).`
+    );
+    assert.ok(
+      bodyLines <= 500,
+      `${skillFile}: Markdown body is ${bodyLines} lines (Agent Skills single-read bound <= 500 lines; offload reference tables into references/).`
+    );
   }
 });
 

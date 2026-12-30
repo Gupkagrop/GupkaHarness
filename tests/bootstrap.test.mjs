@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -279,4 +279,44 @@ test('installed ssot-integrity test detects broken skill links and Antigravity p
   const dupRes = runInstalledTests(profile, ['ssot-integrity.test.mjs']);
   assert.notEqual(dupRes.status, 0);
   assert.match(dupRes.stdout + dupRes.stderr, /Global SSOT skill "handoff" duplicates Antigravity plugin "demo-plugin"/);
+  rmSync(join(profile.geminiDir, 'plugins'), { recursive: true, force: true });
+
+  // 3. Oversized SKILL.md body (> 24,000 bytes) must fail with remediation guidance.
+  const bigSkillDir = join(profile.agentsDir, 'skills', 'oversized-skill');
+  mkdirSync(bigSkillDir, { recursive: true });
+  writeFileSync(
+    join(bigSkillDir, 'SKILL.md'),
+    `---\nname: oversized-skill\ndescription: Oversized test skill\n---\n\n${'x'.repeat(24100)}\n`
+  );
+  const bigRes = runInstalledTests(profile, ['ssot-integrity.test.mjs']);
+  assert.notEqual(bigRes.status, 0);
+  assert.match(bigRes.stdout + bigRes.stderr, /Antigravity preloaded limit <= 24,000 bytes/);
+});
+
+test('dry-run on symlinked profile path stays synced with Codex launcher realpath (macOS /var parity)', (t) => {
+  const realRoot = mkdtempSync(join(tmpdir(), 'gupka-real-'));
+  const linkHolder = mkdtempSync(join(tmpdir(), 'gupka-link-'));
+  t.after(() => {
+    rmSync(linkHolder, { recursive: true, force: true });
+    rmSync(realRoot, { recursive: true, force: true });
+  });
+  const linkedRoot = join(linkHolder, 'via-link');
+  symlinkSync(realRoot, linkedRoot, process.platform === 'win32' ? 'junction' : 'dir');
+
+  const profile = {
+    root: linkedRoot,
+    agentsDir: join(linkedRoot, '.agents'),
+    geminiDir: join(linkedRoot, '.gemini', 'config'),
+    codexDir: join(linkedRoot, '.codex'),
+  };
+  mkdirSync(profile.codexDir, { recursive: true });
+  writeFileSync(join(profile.codexDir, 'config.toml'), '');
+
+  const applied = runBootstrap(profile, ['--apply', '--backup']);
+  assert.equal(applied.status, 0, applied.stderr);
+
+  const dry = runBootstrap(profile, ['--dry-run']);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /0 configuration files to update\./);
+  assert.doesNotMatch(dry.stdout, /config\.toml: refresh managed MCP registrations/);
 });

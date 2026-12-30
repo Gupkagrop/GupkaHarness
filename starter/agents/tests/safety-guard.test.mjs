@@ -83,7 +83,7 @@ test('allows safe commands and scratch/tmp recursive cleanup', () => {
   }
 });
 
-test('CLI handles valid PreToolUse payloads, symlink/junction paths, and fails open on malformed JSON', (t) => {
+test('CLI handles valid PreToolUse payloads, symlink/junction paths, and fails safe on malformed JSON', (t) => {
   const blocked = spawnSync(process.execPath, [guardPath], {
     input: JSON.stringify({ toolCall: { args: { CommandLine: 'git reset --hard' } } }),
     encoding: 'utf8',
@@ -96,7 +96,7 @@ test('CLI handles valid PreToolUse payloads, symlink/junction paths, and fails o
     encoding: 'utf8',
   });
   assert.equal(malformed.status, 0);
-  assert.deepEqual(JSON.parse(malformed.stdout), {});
+  assert.equal(JSON.parse(malformed.stdout).decision, 'force_ask');
 
   const tempRoot = mkdtempSync(join(tmpdir(), 'ssot-guard-link-'));
   t.after(() => rmSync(tempRoot, { recursive: true, force: true }));

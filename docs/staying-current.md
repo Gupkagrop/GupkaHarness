@@ -16,11 +16,11 @@ Prefer primary engineering blogs and official specs over SEO rewrites:
 
 | Source | Canonical Link | Key Topics / Articles to Watch |
 |---|---|---|
-| **Anthropic Engineering** | https://www.anthropic.com/engineering | *Building Effective Agents*, *Effective Context Engineering for AI Agents*, *Effective Harnesses for Long-Running Agents* |
-| **OpenAI Engineering & `AGENTS.md`** | https://openai.com/ · https://agents.md/ | *Harness Engineering*, Codex harness architecture, `AGENTS.md` conventions |
-| **Google Antigravity Docs** | https://antigravity.google/ | Skills (`SKILL.md`), Lifecycle Hooks, Streamable HTTP MCP, Workspace Trust, Security Oversight |
-| **Martin Fowler / Thoughtworks** | https://martinfowler.com/ | *Context Engineering for Coding Agents*, *Harness Engineering for Coding Agent Users* (*Guides vs. Sensors*) |
-| **Model Context Protocol** | https://modelcontextprotocol.io/ | Transport spec, tool filtering, MCP Apps, security guidance |
+| **Anthropic Engineering** | https://www.anthropic.com/engineering | *Effective Context Engineering*, *Effective Harnesses for Long-Running Agents*, *Managed Agents*, *Stripping Down Harnesses*, offline memory consolidation ("dreaming") |
+| **OpenAI Engineering & `AGENTS.md`** | https://openai.com/ · https://agents.md/ | *Harness Engineering*, *Shell + Skills + Compaction*, *Rethinking skills and prompts* (routing descriptions, negative triggers, progressive disclosure), Codex harness |
+| **Google Antigravity Docs** | https://antigravity.google/ | Skills (`SKILL.md` 24 KB / 500-line bounds & 20K customization budget), fail-safe Lifecycle Hooks, native workspace `.agents/mcp_config.json`, MCP Apps, Workspace Trust |
+| **Martin Fowler / Thoughtworks** | https://martinfowler.com/ | *Context Engineering for Coding Agents*, *Harness Engineering for Coding Agent Users* (*Guides vs. Sensors*, *Keep Quality Left*) |
+| **Model Context Protocol** | https://modelcontextprotocol.io/ | `2026-07-28` stateless Streamable HTTP (`server/discover`), tool filtering, MCP Apps, Official MCP Registry (`server.json`) |
 
 ---
 
